@@ -375,7 +375,10 @@ $d$ trees are built, each with $2^{h/d}$ keys, so signing costs about $d \cdot 2
 generations instead of $2^h$. For $h = 45$, $d = 5$: 2,560 instead of 35 trillion.
 \item \textbf{Deterministic.} Nothing is stored except one secret seed. Every secret in the
 structure is computed as $\mathrm{PRF}(\text{seed}, \text{address})$, where the address names the
-layer, the tree within the layer, the leaf, and so on. Whenever a signature passes through a tree,
+layer, the tree within the layer, the leaf, and so on. A PRF (\emph{pseudorandom function}) is in
+effect a keyed hash, roughly $H(\text{seed} \,\|\, \text{address})$: the same inputs always give
+the same output, and without the seed its outputs look like independent random numbers, so
+secrets revealed at some addresses say nothing about the others. Whenever a signature passes through a tree,
 the signer regenerates it and gets exactly the same tree as last time.
 \end{enumerate}
 
@@ -383,7 +386,12 @@ the signer regenerates it and gets exactly the same tree as last time.
 would hash a child root straight into its parent, the hypertree has a WOTS signature over that
 root. So per layer the signature carries one WOTS signature plus the $h/d$ siblings of an
 ordinary authentication path. In total that is $h$ siblings, the same as the giant tree, plus $d$
-WOTS signatures. Those $d$ WOTS signatures are the byte price of laziness.
+WOTS signatures. Those $d$ WOTS signatures are the byte price of laziness. Add a randomizer for
+the message hash, and the few-time signature at the bottom, and you have the whole signature.
+In the SHRINCS draft ($h = 45$, $d = 5$, trees of height 9): $5 \times (35 \text{ WOTS values} + 9
+\text{ siblings}) = 220$ values $= 3{,}520$ bytes, plus a 16-byte randomizer, a 1-byte indicator,
+and the 2,240-byte FORS few-time signature: 5,777 bytes. The paper's job is to shrink that last
+2,240.
 
 \textbf{Why determinism makes the upper layers safe.} The upper WOTS keys are one-time, yet a key
 near the top is ``used'' by a large share of all signatures: in the figure below, every signature
@@ -425,33 +433,6 @@ tree $x$ in the next layer. That sharing saves work and bytes, but it lets an at
 known shared root under a leaf no signature opened, hence BGS-CC's guard secrets. The ring shares
 even more (every node has two parents) and handles it in the security count instead.
 \end{caveat}
-
-\begin{center}
-\begin{tikzpicture}[scale=0.85]
-\tikzset{tri/.style={draw,isosceles triangle,isosceles triangle apex angle=60,shape border rotate=90,minimum height=1.2cm,inner sep=0pt,fill=black!4}}
-\node[tri] (t1) at (0,4.2) {};
-\node[font=\scriptsize,align=left,anchor=west] at (1.3,4.4) {top Merkle tree: its root is the public key};
-\node[tri] (t2) at (0,2.2) {};
-\node[font=\scriptsize,anchor=west] at (1.3,2.4) {its root is signed by a WOTS key at a leaf above};
-\node[tri] (t3) at (0,0.2) {};
-\node[font=\scriptsize,anchor=west] at (1.3,0.4) {$d$ layers in all, total height $h$};
-\draw[-{Stealth},thick] (0.25,3.6) -- (0.1,2.85);
-\draw[-{Stealth},thick] (-0.2,1.6) -- (-0.05,0.85);
-\node[draw=red!70!black,fill=red!10,rounded corners,font=\scriptsize,align=center] (f) at (0,-1.6) {\textbf{few-time signature (FTS)}\\ ``bottom key'' --- signs the message};
-\draw[-{Stealth},thick,red!70!black] (0.15,-0.4) -- (f);
-\node[font=\scriptsize,align=left,anchor=west] at (2.3,-1.6) {$\leftarrow$ \textbf{this paper replaces this box}};
-\end{tikzpicture}
-\end{center}
-
-\textbf{Size accounting} of one stateless signature:
-\begin{itemize}[leftmargin=1.2em]
-\item per hypertree layer: one WOTS signature (e.g. 35 values with $w = 16$ and checksum) plus
-$h/d$ authentication-path values;
-\item a randomizer and some counters;
-\item the bottom few-time signature.
-\end{itemize}
-In the SHRINCS draft that the paper compares against, the total is 5,777 bytes and the bottom
-FTS (FORS) is 2,240 of them.
 
 \section*{P6. Why the bottom key must be ``few-time'', and the central trade-off}
 \addcontentsline{toc}{section}{P6. Few-time signatures and the central trade-off}

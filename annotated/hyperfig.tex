@@ -52,5 +52,6 @@
 \draw[-{Stealth},thick] (L1k0i1) -- node[right,font=\scriptsize,pos=0.45] {W1 signs $R_2$} (L2k2i0);
 \node[draw=red!70!black,fill=red!8,rounded corners,font=\scriptsize,align=center] (fts) at (4.2,-10.3) {\textbf{few-time signature}\\public value $P$};
 \draw[-{Stealth},thick] (L2k0i3) -- node[right,font=\scriptsize] {W3 signs $P$} (fts);
-\node[anchor=west,font=\scriptsize,align=left] at (-6.2,-10.3) {red: the signing path\\blue: siblings sent in the signature};
+\node[anchor=east,font=\scriptsize\bfseries,text=red!60!black] at ([xshift=-3mm]fts.west) {the paper replaces this box $\rightarrow$};
+\node[anchor=west,font=\scriptsize,align=left] at (-6.2,-9.4) {red: the signing path\\blue: siblings sent in the signature};
 \end{tikzpicture}
