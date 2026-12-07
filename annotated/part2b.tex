@@ -1,0 +1,602 @@
+%======================================================================
+\section{The ring construction}
+
+\begin{ann}{Orientation}
+This is the heart of the paper: the definition of the scheme. Section 3.1 builds the key,
+3.2 signs and verifies, 3.3 prices it, 3.4 contrasts it with BGS-CC. We will run one tiny
+example ($m = 11$, four layers) through all of it.
+\end{ann}
+
+\subsection{Structure}
+
+\begin{orig}[(§3.1, ¶1)]
+The parameters are the width $m$, the depth $D$, the chain length $c$, the block size $g$ with
+$g$ dividing $D + 1$, and the block sum $E$. We take $m$ prime with $2$ of multiplicative order
+$m - 1$. Hash values have $n = 16$ bytes. All hash and PRF calls take an address naming the
+bottom key, the layer, the node and the role, and the public seed.
+\end{orig}
+
+\begin{ann}{The five parameters}
+\begin{center}
+\begin{tabular}{@{}llp{6.2cm}l@{}}
+\toprule
+Symbol & Name & Meaning & 1\x\ design \\
+\midrule
+$m$ & width & nodes per ring (layer) & 1019 \\
+$D$ & depth & number of layer-to-layer steps; there are $D+1$ layers & 44 \\
+$c$ & chain length & hash steps in each node's chain; depths run $0..c$ & 6 \\
+$g$ & block size & how many consecutive depths share a fixed sum & 5 \\
+$E$ & block sum & the fixed sum of each block of $g$ depths & 12 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{``$g$ dividing $D+1$''}: there are $D+1$ depths per signature (one per layer step, plus one
+for the bottom secret), and they are cut into blocks of $g$. With $D = 44$, $g = 5$: 45 depths,
+9 blocks.
+
+\textbf{``$m$ prime with 2 of multiplicative order $m-1$''}: in number-theory language, 2 is a
+\emph{primitive root} mod $m$: the powers $2^0, 2^1, 2^2, \ldots$ mod $m$ run through every
+nonzero residue before repeating. Consequences:
+\begin{itemize}[leftmargin=1.2em]
+\item $m$ is odd, so $2$ has an inverse mod $m$ and ``halving'' makes sense.
+\item The offsets $X_i = 2^{-i}$ do not repeat for $m-1$ layers. With $m = 1019$ and only 44
+layers, all 44 offsets are distinct.
+\item $m$ prime means every nonzero offset is invertible, so ``multiply all indices by a
+constant'' is a symmetry of the ring. That is the ``identical up to relabelling'' property.
+\end{itemize}
+\emph{(The paper does not spell out its reasons; these are the natural ones, inferred by the annotator.)}
+
+\textbf{``$n = 16$ bytes''}: 128-bit hashes, standard for this ``category 1'' security level (the
+multi-target and quantum arguments are part of the broader SPHINCS design, not this paper).
+
+\textbf{``an address naming the bottom key, the layer, the node and the role, and the public
+seed''}: \emph{domain separation}. Every hash call in the whole scheme gets a unique tag. Two
+reasons: (i) a value computed in one place can never be passed off as a value in another place,
+so the forward-computation model's bookkeeping is honest; (ii) it defeats multi-target attacks
+(an attacker who inverts one of the $2^{60}$-odd hashes in the system does not get to use it
+everywhere). ``Role'' distinguishes e.g.\ chain step vs.\ node combination vs.\ secret
+generation.
+\end{ann}
+
+\begin{orig}[(§3.1, ¶2)]
+There are $D + 1$ layers, numbered $0$ at the top to $D$ at the bottom, each with nodes indexed
+by $j \in \Z_m$. The offset of layer $i$ is
+\begin{equation}
+X_i \;=\; 2^{-i} \bmod m, \qquad 0 \le i < D .
+\end{equation}
+\end{orig}
+
+\begin{ann}{Equation (2): the offsets}
+\textbf{``$j \in \Z_m$''}: node indices are integers mod $m$, i.e.\ $0,\dots,m-1$ with wraparound.
+That wraparound is what makes each layer a \emph{ring}.
+
+\textbf{``$0 \le i < D$''}: only layers $0..D-1$ have offsets: an offset describes how layer $i$
+connects to layer $i+1$, and the bottom layer $D$ has nothing below it.
+
+$X_0 = 1$, $X_1 = 2^{-1}$, $X_2 = 2^{-2}$, \ldots: each is half the previous one, mod $m$. Because
+$m$ is odd, $2^{-1} = (m+1)/2$: indeed $2 \cdot (m+1)/2 = m + 1 \equiv 1$.
+\end{ann}
+
+\begin{example}{offsets for $m = 11$}
+$m = 11$ is prime and 2 is a primitive root mod 11 (powers of 2: $1,2,4,8,5,10,9,7,3,6$, then back
+to 1; all ten nonzero residues). $2^{-1} = 6$ since $2 \cdot 6 = 12 \equiv 1$. So
+\[
+X_0 = 1,\quad X_1 = 6,\quad X_2 = 6^2 = 36 \equiv 3,\quad X_3 = 6^3 \equiv 18 \equiv 7, \ \ldots
+\]
+Check ``halving'': $2 X_1 = 12 \equiv 1 = X_0$, $\; 2 X_2 = 6 = X_1$, $\; 2 X_3 = 14 \equiv 3 = X_2$. \checkmark
+\end{example}
+
+\begin{orig}[(§3.1, ¶3)]
+Every node value $v$ carries one chain, used by both of its parents:
+\begin{equation}
+\ch_0(v) = v, \qquad \ch_{t+1}(v) = H_0\big(\ch_t(v)\big), \qquad 0 \le t < c .
+\end{equation}
+\end{orig}
+
+\begin{ann}{Equation (3): each node's chain}
+$\ch_t(v)$ is ``$v$ hashed $t$ times'' with the chain hash $H_0$ (domain-separated by address, so
+it is really a different function at each position). $\ch_c(v)$ is the chain end. The node does
+not feed its raw value $v$ upward; it feeds $\ch_c(v)$.
+
+\textbf{``used by both of its parents''}: a node has two parents (see the abstract annotation).
+Both parents consume the same chain end. This is a deliberate efficiency choice (Section 3.4,
+``One chain per node'') with a security cost that drives Section 4.
+\end{ann}
+
+\begin{orig}[(§3.1, ¶4)]
+A bottom node comes from a secret, and every other node from the chain ends of its two children:
+\begin{gather}
+a_{j,0} = F_K(j), \qquad a_{j,t+1} = H_0(a_{j,t}), \qquad v_{D,j} = H_0(a_{j,c}), \\
+v_{i,j} = H_1\big(\ch_c(v_{i+1,\,j}),\ \ch_c(v_{i+1,\,j+X_i})\big).
+\end{gather}
+\end{orig}
+
+\begin{ann}{Equations (4)--(5): building the structure bottom-up}
+\textbf{Bottom layer ($D$).} For each node $j$:
+\begin{enumerate}[leftmargin=1.4em]
+\item $a_{j,0} = F_K(j)$: a pseudorandom secret derived from the bottom key's secret seed $K$ (a
+PRF, so the whole structure is regenerated from a seed rather than stored).
+\item $a_{j,1}, \ldots, a_{j,c}$: a hash chain of length $c$ on that secret: the \emph{secret
+chain}.
+\item $v_{D,j} = H_0(a_{j,c})$: one more hash gives the bottom node's value.
+\end{enumerate}
+Then, like every node, $v_{D,j}$ itself has a node chain $\ch_t(v_{D,j})$ feeding its parents. So a
+bottom node sits on top of two chains in series: the secret chain (whose depth is the signature's
+last depth $e_D$) and its own node chain.
+
+\textbf{Every other layer.} Equation (5):
+\[
+v_{i,j} \;=\; H_1\Big(\underbrace{\ch_c(v_{i+1,j})}_{\text{left child: directly beneath}},\;
+\underbrace{\ch_c(v_{i+1,j+X_i})}_{\text{right child: offset } X_i}\Big).
+\]
+$H_1$ is a two-input hash. The order of its inputs matters (left, right), and the address makes
+every $H_1$ call unique.
+\end{ann}
+
+\begin{intuition}{who is whose parent}
+From (5): node $(i, j)$ has children $(i{+}1, j)$ and $(i{+}1, j{+}X_i)$. Turn it around: node
+$(i{+}1, u)$ is the \emph{left} child of $(i, u)$ and the \emph{right} child of $(i, u - X_i)$.
+\textbf{Every node below the top has exactly two parents and every node above the bottom has
+exactly two children.} The graph is a ``butterfly'' wrapped around a circle (the paper's Section 7
+says so). Hold onto the picture: route node $\to$ two children, one taken, one is the
+\emph{sibling}; the sibling has two parents, one is the route node, the other is ``the sibling's
+other parent''. Section 5's whole analysis is about who else might have touched the sibling
+through that other parent.
+\end{intuition}
+
+\begin{orig}[(§3.1, ¶5)]
+A Merkle tree over the $m$ values of layer~0, padded with public constants to
+$k = \lceil \log_2 m \rceil$ levels, gives the bottom key's public value $P$. The only secrets
+are the $m$ bottom values $a_{j,0}$.
+\end{orig}
+
+\begin{ann}{The top tree and the public value}
+Layer 0 has $m$ values (a prime, so not a power of 2). To hash them into one root, put them as the
+leaves of a binary Merkle tree with $2^k$ leaf slots, $k = \lceil \log_2 m\rceil$, filling the
+extra $2^k - m$ slots with fixed public constants. For $m = 1019$: $k = 10$, 1,024 slots, 5
+padding constants. The root $P$ is what the WOTS key above in the hypertree signs.
+
+\textbf{``The only secrets are the $m$ bottom values''}: everything else is a deterministic hash of
+those. Contrast BGS-CC, where every leaf of every tree also has a guard secret. In the ring,
+secrecy comes only from the bottom; everything above is protected by one-wayness alone.
+\end{ann}
+
+\needspace{12cm}
+\begin{example}{a toy ring with $m = 11$, $D = 3$}
+Four layers (0 to 3), 11 nodes each, offsets $X_0 = 1$, $X_1 = 6$, $X_2 = 3$. Every node in
+layers 0--2 connects down to the node directly beneath and to the node $X_i$ to the right
+(wrapping around: in layer 1, node 7 connects to $7 + 6 = 13 \equiv 2$). Grey lines are all the
+edges. The red route and blue siblings are explained in Section 3.2's example.
+
+\begin{center}
+\resizebox{\linewidth}{!}{\input{ringfig}}
+\end{center}
+\textbf{Read the figure:} each grey line from layer $i$ to $i{+}1$ is ``this child's chain end is
+hashed into this parent''. Crossing lines are the wraparound. Every node in layer 1, 2 or 3 has
+exactly two lines going up into it.
+\end{example}
+
+\subsection{Signing and verification}
+
+\begin{orig}[(§3.2, ¶1)]
+The encoder hashes the message representative with a counter and reads off a 32-bit retry value,
+the $h$-bit bottom-key address, a start node $j_0 \in \Z_m$, $D$ branch bits
+$b_0, \dots, b_{D-1}$, and $(D + 1)/g$ depth blocks. Each block is a uniform element of
+\begin{equation}
+\cL \;=\; \{\, e \in \{0,\dots,c\}^g \;:\; e_1 + \dots + e_g = E \,\}.
+\end{equation}
+The counter is retried until the retry value is below the threshold and the remaining fields are
+in range. The route is $n_0 = j_0$ and $n_{i+1} = n_i + b_i X_i$. Concatenating the blocks gives
+one depth $e_i$ per layer and a last depth $e_D$ for the bottom secret.
+\end{orig}
+
+\begin{ann}{The encoder: turning a message into a target}
+\textbf{``message representative''}: the message hashed together with the randomizer (Section 2).
+The encoder hashes it with a counter and slices the output into fields:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Field & Size & Purpose \\
+\midrule
+retry value & 32 bits & grinding test (must be $< \tau \cdot 2^{32}$) \\
+bottom-key address & $h$ bits & which leaf of the hypertree \\
+start node $j_0$ & $\approx \log_2 m$ bits & where the route enters layer 0 \\
+branch bits $b_0..b_{D-1}$ & $D$ bits & straight ($b=0$) or jump ($b=1$) at each layer \\
+depth blocks & $(D+1)/g$ indices into $\cL$ & chain depths \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Equation (6), $\cL$}: the codebook for one block: all ways to choose $g$ depths in
+$\{0..c\}$ summing to $E$. For the 1\x\ design ($c = 6$, $g = 5$, $E = 12$), $|\cL| = 1{,}190$
+(the paper says so in Section 6; recomputed here by counting). So each block carries
+$\log_2 1190 \approx 10.2$ bits.
+
+\textbf{``the remaining fields are in range''}: $m$ and $|\cL|$ are not powers of two, so a field
+read as an integer may be too large (e.g.\ a 10-bit field gives 0..1023, but $j_0$ must be below
+1019). Such counters are rejected and the next counter is tried. (This ``range rejection'' is
+the ``small effect'' the paper ignores in Section 7.)
+
+\textbf{``$n_{i+1} = n_i + b_i X_i$''}: the route. At layer $i$, bit $b_i = 0$ means go straight down
+to node $n_i$; $b_i = 1$ means go to node $n_i + X_i$. So the target's route is fully determined
+by $j_0$ and the bits.
+
+\textbf{``Concatenating the blocks gives one depth $e_i$ per layer and a last depth $e_D$''}: nine
+blocks of five give 45 depths: $e_0..e_{43}$ for the 44 siblings and $e_{44} = e_D$ for the bottom
+secret chain.
+
+\textbf{How many targets are there?} $m \cdot 2^D \cdot |\cL|^{(D+1)/g}$. For the 1\x\ design:
+$\log_2 1019 + 44 + 9 \log_2 1190 = 9.99 + 44 + 91.95 = 145.9$ bits. That is the ``145.9 bits on
+first use'' in Section 6: with zero prior signatures, an attacker can only guess.
+\end{ann}
+
+\begin{orig}[(§3.2, ¶2)]
+The signature holds the 4-byte counter and $k + D + 1$ hash values:
+\begin{itemize}
+\item the $k$ siblings of $n_0$ in the top tree;
+\item for each layer $i < D$, the value at position $c - e_i$ on the chain of the
+  \emph{sibling}, the child of $n_i$ that the route does not take;
+\item the value $a$ at position $c - e_D$ on the secret chain of $n_D$.
+\end{itemize}
+\end{orig}
+
+\begin{ann}{What goes in a signature}
+\textbf{The counter} (4 bytes): the verifier needs it to recompute the encoding.
+
+\textbf{$k$ top-tree siblings}: an ordinary Merkle authentication path from leaf $n_0$ to $P$.
+
+\textbf{$D$ sibling chain values}: at layer $i$ the route node $n_i$ has two children; the route
+takes one; the other is the sibling, $s_i$. Note: $s_i$ \emph{lives in layer $i+1$}. If $b_i = 0$
+the sibling is $(i{+}1, n_i{+}X_i)$; if $b_i = 1$ the sibling is $(i{+}1, n_i)$. The signature gives
+$\ch_{c-e_i}(v_{s_i})$: the point at depth $e_i$ on the sibling's chain.
+
+\textbf{1 secret-chain value}: $a_{n_D, c-e_D}$, depth $e_D$ on the bottom node's secret chain.
+
+\textbf{Note what is \emph{not} revealed}: the route nodes. The verifier recomputes them. But by
+recomputing them the verifier (and hence everyone) learns their raw values. So each signature
+publicly discloses: one raw value per layer (the route node), one chain point per layer (the
+sibling), the bottom secret chain point, and the top-tree path. Section 5 is the accounting of
+everything those disclosures let an attacker do.
+\end{ann}
+
+\begin{example}{signing in the toy ring}
+Toy ring above, with $c = 2$, $g = 2$, $E = 2$ (so $\cL = \{(0,2),(1,1),(2,0)\}$, three
+codewords per block, two blocks for four depths). Suppose the encoder outputs
+$j_0 = 2$, bits $(b_0, b_1, b_2) = (1, 0, 1)$, blocks $(1,1)$ and $(0,2)$.
+
+\textbf{Route}: $n_0 = 2$; $b_0 = 1 \Rightarrow n_1 = 2 + X_0 = 3$; $b_1 = 0 \Rightarrow n_2 = 3$;
+$b_2 = 1 \Rightarrow n_3 = 3 + X_2 = 6$. (Red in the figure.)
+
+\textbf{Siblings} (blue): layer 0, route jumped, so the sibling is the straight child $(1, 2)$.
+Layer 1, route went straight, so the sibling is the jump child $(2, 3{+}6) = (2, 9)$. Layer 2,
+route jumped, sibling is the straight child $(3, 3)$.
+
+\textbf{Depths}: $e_0 = 1$, $e_1 = 1$, $e_2 = 0$, $e_3 = 2$.
+
+\textbf{Signature}: counter; 4 top-tree siblings ($k = \lceil\log_2 11\rceil = 4$); then
+$\ch_1(v_{1,2})$ (depth 1, one step before the end of a 2-step chain); $\ch_1(v_{2,9})$;
+$\ch_2(v_{3,3})$, the chain end itself (depth 0); and $a_{6,0}$, the secret itself (depth 2 on a
+2-step secret chain). $4 + 3 + 1 = 8$ hash values $= k + D + 1$. \checkmark
+\end{example}
+
+\begin{orig}[(§3.2, ¶3)]
+The verifier recomputes the encoding, finishes the secret chain to obtain the bottom node, and
+then works upward. At each layer it runs the full chain of the node it has, finishes the
+sibling's chain from the revealed point, and hashes the two ends in order. The top-tree path then
+yields $P$, which the hypertree authenticates. No indices or depths are transmitted, and every
+signature has the same length.
+\end{orig}
+
+\begin{ann}{Verification, step by step}
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Recompute the encoding} from the message, randomizer and counter: this gives the
+retry check, the bottom-key address, $j_0$, the bits, and all depths.
+\item \textbf{Bottom}: from the revealed secret-chain point at depth $e_D$, hash $e_D$ times to get
+$a_{n_D,c}$, then once more: $v_{D,n_D} = H_0(a_{n_D,c})$.
+\item \textbf{Upward, for $i = D{-}1$ down to 0}: the verifier holds the raw value of route node
+$n_{i+1}$. It hashes it $c$ times (its full chain) to get its chain end. It hashes the revealed
+sibling point $e_i$ more times to get the sibling's chain end. It puts the two ends in the right
+order (left = straight child, right = jump child, known from $b_i$) and applies $H_1$. Result: the
+raw value of $n_i$.
+\item \textbf{Top}: hash $v_{0,n_0}$ up the Merkle tree with the $k$ given siblings to get $P$.
+\item \textbf{Hypertree}: check that $P$ is what the WOTS signatures above it sign, all the way up
+to the public key.
+\end{enumerate}
+
+\textbf{``No indices or depths are transmitted''}: they all come from the encoding. And since every
+signature has $k + D + 1$ values regardless of the route or depths, signatures have a fixed
+length. There is no data-dependent structure to parse.
+
+\textbf{Why this is unforgeable (informally)}: to fake the signature you must supply, for each layer,
+a value whose $e_i$-fold hash is the correct sibling chain end. Going backward through a hash is
+impossible, so you need a point at depth $\ge e_i$ that was disclosed somewhere, or the sibling's
+raw value (from which the whole chain follows).
+\end{ann}
+
+\subsection{Size and cost}
+
+\begin{orig}[(§3.3)]
+Counting one unit per hash or PRF call,
+\begin{align}
+\text{size} &= 4 + n\,(k + D + 1) \ \text{bytes},\\
+\text{build} &= m\,(c+2) \;+\; D\,m\,(c+1) \;+\; (m-1),\\
+\text{verify} &= 2 \;+\; \tfrac{D+1}{g}\,E \;+\; D\,(c+1) \;+\; 1 \;+\; k .
+\end{align}
+Signing regenerates the whole structure once, so it costs the build plus $1/\tau$ expected
+encoder calls. Width costs one hash value per doubling and depth costs one per layer, while build
+cost is the product of width, depth and chain length.
+\end{orig}
+
+\begin{ann}{Deriving each formula}
+\textbf{Size (7)}: 4-byte counter plus $k + D + 1$ values of $n = 16$ bytes. 1\x\ design:
+$4 + 16(10 + 44 + 1) = 884$ bytes. 8\x\ design ($m = 16{,}381$, $k = 14$): $4 + 16 \cdot 59 = 948$
+bytes. Both match Section 6.
+
+\textbf{Build (8)}, term by term:
+\begin{itemize}[leftmargin=1.2em]
+\item $m(c+2)$: bottom layer. Per node: 1 PRF call, $c$ secret-chain steps, 1 hash to get
+$v_{D,j}$.
+\item $D\,m\,(c+1)$: for each of the $D$ layer-to-layer steps and each of the $m$ nodes: the $c$-step
+chain of the lower node plus the one $H_1$ for the upper node. (Each node in layers $1..D$ has one
+chain; each node in layers $0..D{-}1$ has one $H_1$.)
+\item $m - 1$: a binary Merkle tree on $m$ leaves has $m - 1$ internal hashes (the padding is
+constant and could be precomputed).
+\end{itemize}
+1\x\ design: $1019 \cdot 8 + 44 \cdot 1019 \cdot 7 + 1018 = 323{,}022$ calls. 8\x\ design:
+$3{,}718{,}486$ calls, the ``3.7 million for the ring'' quoted in Section 6.
+
+\textbf{Verify (9)}: 2 for the encoder (message hashing); $\frac{D+1}{g} E$ for finishing all
+revealed chains: the depths sum to $E$ per block, so the total of all $e_i$ is exactly
+(blocks)$\times E$, a \emph{constant}, a nice side benefit of fixed sums; $D(c+1)$ for, at each
+layer, the route node's full $c$-step chain plus one $H_1$; 1 for $v_D = H_0(a_c)$; $k$ for the top
+tree. 1\x\ design: $2 + 9 \cdot 12 + 44 \cdot 7 + 1 + 10 = 429$ calls.
+
+\textbf{``Signing regenerates the whole structure once''}: the signer only stores a seed, so to
+sign it must rebuild the structure (to know the sibling values) and grind the counter.
+
+\textbf{The last sentence is the design tension.} Size grows like $\log_2 m + D$; build cost grows
+like $m \cdot D \cdot c$. Doubling $m$ costs 16 bytes but doubles signing work. Adding a layer costs
+16 bytes and a $1/D$ fraction of work. Longer chains cost no bytes but proportional work. The
+parameter search in Section 6 is the art of spending signing work where it buys the most security
+per byte.
+\end{ann}
+
+\subsection{Differences from BGS-CC}
+
+\begin{orig}[(§3.4)]
+\begin{itemize}
+\item \textbf{No trees and no guards.} Every node has two parents and two children. A known node
+  value can be reused under either parent, and the coverage count of
+  Section~\ref{sec:coverage} accounts for that directly.
+\item \textbf{One sum per block of layers.} A layer contributes a single depth, so the fixed-sum
+  rule runs along the route over $g$ consecutive layers.
+\item \textbf{One chain per node.} The chain end feeds both parents. This halves the chain work,
+  at the price that a sibling revealed for one parent is revealed to the same depth for the other
+  (Section~\ref{sec:offsets}).
+\item \textbf{Free width.} The number of nodes per layer does not depend on the fan-in.
+\end{itemize}
+\end{orig}
+
+\begin{ann}{Each difference, and what it costs or buys}
+\textbf{No guards.} BGS-CC adds secrets to stop shared values from being reused in unopened
+places. The ring \emph{lets} reuse happen: if an attacker knows a node's value, he may use it
+under either parent. Instead of preventing this, the security analysis counts it. This saves the
+bytes and work of guards but makes the analysis harder (Section 5).
+
+\textbf{One sum per block of layers.} In BGS-CC each layer reveals $L+1$ values, so the fixed sum
+can live within a layer. The ring reveals one value per layer, so a fixed-sum group must span $g$
+consecutive layers \emph{along the route}. Consequence: the fixed-sum protection only helps if a
+helping signature follows the target's route for a whole block. This is why the count in Section
+5 tracks signatures that share the route.
+
+\textbf{One chain per node vs.\ one per edge.} Alternative: give every edge its own chain (each node
+would have two chains, one per parent). That doubles chain work. With one chain per node, a
+signature that reveals node $s$'s chain at depth $e$ (because $s$ was its sibling under parent $p$)
+also helps any target that needs $s$ as a sibling under the \emph{other} parent $p'$. That is the
+leak Section 4's offset schedule is designed to limit. (The repository has both variants;
+\texttt{shared=True} is the paper's.)
+
+\textbf{Free width.} Fan-in is always 2; $m$ is any suitable prime. In Section 6 this is used
+aggressively: at 8\x\ budget, $m = 16{,}381$.
+\end{ann}
+
+%======================================================================
+\section{The offset schedule}\label{sec:offsets}
+
+\begin{orig}[(§4, ¶1)]
+Halving the offset each layer scored best on both of two measures at both widths we tested. We
+consider schedules $X_i = \lambda^i \bmod m$ and measure, for every multiplier $\lambda$:
+\begin{itemize}
+\item $L$, the number of layers before two routes from the same node can reach the same node,
+  that is, before two subsets of the offsets have equal sums;
+\item $J$, the number of layers before a signature that is one offset away from a route can
+  again be exactly one offset away.
+\end{itemize}
+\end{orig}
+
+\begin{ann}{What problem the offsets solve}
+The wiring is ``node $j$ connects to $j$ and $j + X_i$''. Any choice of $X_i$ gives a valid
+scheme; the question is which choice makes signatures \emph{interfere with each other least}.
+The paper restricts to geometric schedules, $X_i = \lambda^i$ (multiply by a fixed $\lambda$
+each layer), and tries every $\lambda$ from 2 to $m{-}1$. Two measures:
+
+\textbf{$L$ --- ``collision-free'' depth.} Two routes starting at the same node, after $\ell$ layers,
+are at $n_0 + \sum_{i \in S} X_i$ and $n_0 + \sum_{i \in S'} X_i$, where $S, S'$ are the sets of
+layers where each jumped. They meet when two different subsets of $\{X_0..X_{\ell-1}\}$ have equal
+sums mod $m$. $L$ is how many layers you can go before that becomes possible. Why we want large
+$L$: routes that diverge and later re-merge give an attacker two independent sources of
+information about the same nodes, and re-merged routes are back to sharing siblings.
+
+\textbf{$J$ --- ``neighbour-free'' depth.} Call a signature a \emph{neighbour} of the route at layer
+$i$ if it is exactly $\pm X_i$ away from the route node. A neighbour sits on the \emph{other
+parent} of a route child, so it can reveal the target's sibling (worked out below). $J$ is how
+many layers must pass before a signature that was a neighbour can be a neighbour again. Large $J$
+means a single nearby signature cannot leak siblings at many consecutive layers.
+\end{ann}
+
+\begin{intuition}{why a neighbour leaks the sibling (draw this once and it sticks)}
+Route at node $n_i$ in layer $i$ takes the straight child $n_i$; the sibling is
+$s = n_i + X_i$ in layer $i{+}1$. Who are $s$'s parents? $(i, s)$ (straight) and
+$(i, s - X_i) = (i, n_i)$ (jump). So $s$'s other parent is $p' = n_i + X_i$: \emph{one offset
+away from the route}.
+
+\begin{center}
+\begin{tikzpicture}[x=2.1cm,y=-1.6cm]
+\node[rnode,minimum size=8mm] (n) at (0,0) {\scriptsize $n_i$};
+\node[node,minimum size=8mm,fill=yellow!25] (p) at (1,0) {\scriptsize $p'$};
+\node[node,minimum size=8mm] (pp) at (2,0) {};
+\node[rnode,minimum size=8mm] (a) at (0,1) {\scriptsize $n_{i+1}$};
+\node[snode,minimum size=8mm] (s) at (1,1) {\scriptsize $s$};
+\node[node,minimum size=8mm] (q) at (2,1) {\scriptsize $s{+}X_i$};
+\draw[route] (n) -- (a);
+\draw[sibedge] (n) -- (s);
+\draw[thick,yellow!60!black] (p) -- (s);
+\draw[thick,yellow!60!black,-{Stealth}] (p) -- (q);
+\node[font=\scriptsize,anchor=west,align=left] at (2.4,0.5) {$p' = n_i + X_i$: the sibling's\\other parent. A signature here\\either steps to $s$ (making $s$'s raw\\value public) or steps to $s{+}X_i$,\\revealing $s$'s chain as \emph{its} sibling.};
+\node[font=\scriptsize\sffamily,anchor=east] at (-0.4,0) {layer $i$};
+\node[font=\scriptsize\sffamily,anchor=east] at (-0.4,1) {layer $i{+}1$};
+\end{tikzpicture}
+\end{center}
+Either way, a signature at $p'$ helps the attacker with this layer's sibling. (If the route had
+jumped instead, the sibling would be the straight child $n_i$, whose other parent is
+$n_i - X_i$: also one offset away.) With one chain per node, the chain point it reveals is the
+very chain the target needs.
+\end{intuition}
+
+\begin{orig}[(§4, table)]
+\begin{center}
+\begin{tabular}{lcccc}
+\toprule
+Width $m$ & Doubling, $\lambda = 2$ & $\lambda = 3$ & $\lambda = 5$ & Halving, $\lambda = (m + 1)/2$ \\
+\midrule
+1019 & $L = 9$,\ \ $J = 1$ & 6,\ 6 & 7,\ 6 & 9,\ 9 \\
+2029 & $L = 10$,\ $J = 1$ & 7,\ 7 & 8,\ 6 & 10,\ 10 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{orig}
+
+\begin{ann}{Reading the table}
+Each cell is ($L$, $J$) for that multiplier. $\lambda = (m+1)/2$ is $2^{-1} \bmod m$, i.e.\
+halving. Doubling has the best $L$ but the worst possible $J = 1$. Tripling and $\times 5$ are
+middling on both. Halving matches doubling's $L$ and also has $J = L$. The repository's
+\texttt{results/mult.txt} shows the full survey: for $m = 2029$, out of 2,027 multipliers, only
+$\lambda = 1014$ and $1015$ (that is, $\pm 1/2$, since $1015 = 2^{-1}$ and $1014 = -2^{-1}$) reach
+(10, 10).
+\end{ann}
+
+\begin{orig}[(§4, ¶2)]
+Doubling makes every subset sum of the offsets distinct for the largest possible number of
+layers, about $\log_2 m$. It fails the second measure at once. A signature at distance $X_i$ from
+the route that steps by $X_i$, while the route does not, is at distance $2 X_i = X_{i+1}$, so it
+is a neighbour again with probability $1/4$ per layer.
+\end{orig}
+
+\begin{ann}{Why doubling has the best $L$, and why $\log_2 m$ is the ceiling}
+\textbf{Ceiling.} After $\ell$ layers there are $2^\ell$ routes from one node but only $m$ nodes. Once
+$2^\ell > m$, two routes must land together (pigeonhole). So $L \lesssim \log_2 m$ for \emph{any}
+schedule.
+
+\textbf{Doubling achieves it}, by binary notation. Offsets $1, 2, 4, \ldots, 2^{\ell-1}$: the subset
+sums are exactly the numbers $0..2^\ell - 1$, each written uniquely in binary. As long as
+$2^\ell \le m$ there is no wraparound, so all sums are distinct.
+\end{ann}
+
+\begin{example}{$L$ for $m = 11$}
+Doubling: offsets $1, 2, 4$ give subset sums $0..7$, all distinct; adding $8$ gives sums up to 15,
+and $1 + 2 + 8 = 11 \equiv 0$, the empty sum. So $L = 3$ ($\log_2 11 \approx 3.46$).
+
+Halving: offsets $1, 6, 3, 7$. Multiply each by $8 = 2^3$: $8, 48, 24, 56 \equiv 8, 4, 2, 1$.
+That is the doubling set in reverse order. Multiplying all node indices by a constant is a
+relabelling that does not change which subset sums collide. So halving has the same $L$ as
+doubling. This is the paper's ``same set of offsets in the opposite order'' in the next paragraph.
+\end{example}
+
+\begin{ann}{Why doubling has $J = 1$}
+Let the doubling route be at node $n$ and a signature at $n + X_i$ (a neighbour). Next layer,
+each takes a step of 0 or $X_i$. Distance becomes $X_i + (\text{its step}) - (\text{route's
+step})$:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+signature steps? & route steps? & new distance \\
+\midrule
+no & no & $X_i$ \\
+yes & yes & $X_i$ \\
+no & yes & $0$ (the signature lands on the route) \\
+yes & no & $2X_i$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+With doubling, $X_{i+1} = 2X_i$, so the last row (probability $1/2 \times 1/2 = 1/4$) makes the
+signature a neighbour \emph{again} at the very next layer. $J = 1$: the gap between being a
+neighbour and being one again can be a single layer. A single nearby signature can then shadow
+the route and leak sibling after sibling.
+\end{ann}
+
+\begin{orig}[(§4, ¶3)]
+That matters only with one chain per node. A neighbouring signature reveals the chain of the node
+between the two routes, which is the route's own sibling, and with doubling it can do so for
+several layers in a row. Halving uses the same set of offsets in the opposite order. Subset sums
+stay distinct, and a distance of $X_i$ can become $0$, $X_i$ or $2 X_i$ but never
+$X_{i+1} = X_i / 2$. At $m = 2029$ the only multipliers reaching $L = J = 10$ are $\pm 1/2$.
+\end{orig}
+
+\begin{ann}{Sentence by sentence}
+\textbf{``That matters only with one chain per node.''} With one chain per edge, the neighbour would
+reveal the chain on the edge $s \to p'$, which is useless for the target (it needs the chain on
+the edge $s \to n_i$). With one shared chain per node, they are the same chain. (A neighbour that steps \emph{onto} $s$ helps in either design, since it makes $s$'s raw value public; the point here is about the reveal.)
+
+\textbf{``the node between the two routes''}: in the picture above, $s$ is a child of both $n_i$ and
+$p'$: it is ``between'' the two routes in the sense that both reach it.
+
+\textbf{``a distance of $X_i$ can become $0$, $X_i$ or $2X_i$ but never $X_{i+1} = X_i/2$''}: same
+table as above, but now with $X_{i+1} = X_i/2$. Could $X_i$ or $2X_i$ equal $\pm X_i/2$ mod $m$?
+That would need $2 \equiv \pm 1$, $4 \equiv \pm 1$, i.e.\ $m$ divides 1, 3 or 5, impossible for a
+large prime. So with halving a neighbour can never be a neighbour at the very next layer; the
+table says it takes about $\log_2 m$ layers before that is possible again.
+
+\textbf{``only multipliers reaching $L = J = 10$ are $\pm 1/2$''}: an exhaustive check over all
+2,027 multipliers ($-1/2$ is equivalent by reflecting the ring).
+\end{ann}
+
+\begin{orig}[(§4, ¶4 and table)]
+Direct sampling agrees. For $m = 2029$, $D = 11$, $c = 4$, $g = 6$, $E = 6$ with one chain per
+node, the security in bits against a target after $q$ signatures was:
+\begin{center}
+\begin{tabular}{rcc}
+\toprule
+$q$ & Halving & Doubling \\
+\midrule
+8 & 34.74 & 34.41 \\
+32 & 29.97 & 29.42 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{orig}
+
+\begin{ann}{The empirical check}
+$L$ and $J$ are combinatorial proxies. Here the author measures actual security on a small ring
+(12 layers, so it can be simulated): draw $q$ random signatures, count exactly how many targets
+are covered, average over many trials. ``Security in bits'' $= -\log_2 C(q)$. Halving wins by 0.33
+bits at $q = 8$ and 0.55 bits at $q = 32$. Modest, but consistent, and growing with $q$ (more
+signatures means more neighbours, so the neighbour effect grows). Note the instance is far from
+128 bits: it is chosen small enough to sample.
+\end{ann}
+
+\begin{orig}[(§4, ¶5)]
+Beyond about $\log_2 m$ layers the offsets wrap around and neither property is guaranteed. The
+parameter sets of Section~\ref{sec:params} are four to five times deeper than that, and we have
+not measured the effect of the schedule at that depth.
+\end{orig}
+
+\begin{caveat}{An open gap, stated by the author}
+The real designs have $D = 44$ layers, while $\log_2 1019 \approx 10$ and
+$\log_2 16381 \approx 14$. The guarantees of this section hold only within windows of about 10 to
+14 consecutive layers. Over 44 layers, routes from the same node \emph{will} be able to re-merge
+and neighbours \emph{will} recur. The paper's claim is only that halving is the best choice
+locally, and that the global effect is unmeasured. The approximation in Section 5 does not model
+the schedule at all (it treats off-route signatures as uniformly random), which the author
+argues is conservative within each window (Section 7).
+\end{caveat}

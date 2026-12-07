@@ -1,0 +1,877 @@
+%======================================================================
+\section{Coverage analysis}\label{sec:coverage}
+
+\begin{ann}{Orientation: the hardest section}
+Everything so far was definitions. This section answers: \emph{after a bottom key has made $q$
+signatures, what is the probability $C(q)$ that a random new target can be forged?} For FORS
+there is a one-line formula. For BGS-CC there is an exact formula. For the ring there is not,
+because signatures can interact in complicated ways (routes cross, share nodes, reveal each
+other's siblings). So the author:
+\begin{enumerate}[leftmargin=1.4em]
+\item states exactly when a target is covered (5.1);
+\item builds an \emph{approximate} calculation that follows the target's route layer by layer and
+tracks how other signatures relate to it (5.2);
+\item lists the approximations (5.3);
+\item checks the calculation against brute-force simulation where simulation is possible (5.4).
+\end{enumerate}
+\end{ann}
+
+\subsection{When a target is covered}
+
+\begin{orig}[(§5.1)]
+Fix a target with route $n_0, \dots, n_D$ and depths $e_0, \dots, e_D$, and write $s_i$ for its
+sibling at layer $i$. In the forward-computation model the target is covered by a history when
+all of the following hold.
+\begin{itemize}
+\item \textbf{Top.} Its $k$ top-tree siblings are computable. To first order this needs a
+  signature that starts at $n_0$ or at its neighbour in the top tree.
+\item \textbf{Each layer $i < D$.} Either the raw value of $s_i$ is computable, or some signature
+  revealed the chain of $s_i$ at depth at least $e_i$.
+\item \textbf{Bottom.} Some signature ending at $n_D$ revealed its secret chain at depth at least
+  $e_D$.
+\end{itemize}
+The raw value of $s_i$ is computable when a signature's route passes through $s_i$, or when both
+children of $s_i$ have a known chain point. The chain of $s_i$ is revealed by a signature that
+passes through either parent of $s_i$ and steps to the other child.
+\end{orig}
+
+\begin{ann}{The three conditions, one at a time}
+A forged signature has the same three parts as a real one, so the attacker must be able to fill
+in each.
+
+\textbf{Top.} He must supply the $k$ Merkle siblings of leaf $n_0$. A previous signature that started
+at $n_0$ disclosed exactly those. A previous signature that started at the neighbouring leaf
+($n_0$ with its last bit flipped) made that leaf's value public, since its verifier computed it;
+that value is exactly the target's level-0 sibling, and the two paths share every higher sibling.
+Either works.
+``To first order'': there are rarer ways (e.g.\ assembling top-tree nodes from known layer-0
+values). For $q = 8$, $m = 1019$ the chance some signature starts at one of the 2 good leaves is
+about $2q/m \approx 1/64$: about 6 bits of protection from the top alone.
+
+\textbf{Each layer.} He must supply a point on $s_i$'s chain at depth $\ge e_i$ (from which he hashes
+down to exactly depth $e_i$). Two ways:
+\begin{itemize}[leftmargin=1.2em]
+\item He knows $s_i$'s raw value; then he has the whole chain, every depth. \emph{(Free.)}
+\item Some earlier signature revealed a point on $s_i$'s chain, at its own depth $e'$; this helps
+only if $e' \ge e_i$.
+\end{itemize}
+
+\textbf{Bottom.} He needs the secret chain point of $n_D$ at depth $\ge e_D$. Knowing the bottom
+node's value $v_{D,n_D}$ does not help, because that is downstream of the secret chain. Only a
+signature that ended exactly at $n_D$ revealed any of that chain.
+
+\textbf{``The raw value of $s_i$ is computable when\ldots''}: (a) a signature's route passed through
+$s_i$, so its verifier computed it, publicly; or (b) both of $s_i$'s children have known chain
+points, so the attacker can hash each to its chain end and apply $H_1$.
+
+\textbf{``The chain of $s_i$ is revealed by a signature that passes through either parent of $s_i$
+and steps to the other child''}: if a signature is at a parent of $s_i$ and steps to the parent's
+\emph{other} child, then $s_i$ is \emph{that signature's} sibling and its chain point is in that
+signature. The ``either parent'' is the one-chain-per-node effect: via $n_i$ (a signature on the
+target's route taking the same step), or via $s_i$'s other parent (a neighbour, Section 4).
+\end{ann}
+
+\subsection{Layer-by-layer count}\label{sec:count}
+
+\begin{orig}[(§5.2, ¶1 and table)]
+Relative to the target route, an earlier signature is at each layer either on the route or off
+it. We use the following per-layer events.
+\begin{center}
+\begin{tabularx}{\linewidth}{l>{\raggedright\arraybackslash}p{4.3cm}cY}
+\toprule
+Signature is & Event & Probability & Effect at this layer \\
+\midrule
+on the route & takes the same step & $1/2$ & reveals the sibling at its own depth; stays on \\
+on the route & takes the other step & $1/2$ & sits on the sibling, which becomes computable; leaves \\
+off the route & lands on the next route node & $1/(2m)$ & joins the route \\
+off the route & lands on the sibling & $1/(2m)$ & sibling becomes computable \\
+off the route & passes the sibling's other parent, stepping away & $1/(2m)$ & reveals the sibling at its own depth \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{orig}
+
+\begin{ann}{Deriving every row of the table}
+Think of the count as walking down the target's route, layer by layer, and asking what each
+earlier signature is doing relative to it.
+
+\textbf{On the route} (the signature is at the same node $n_i$ as the target):
+\begin{itemize}[leftmargin=1.2em]
+\item Its branch bit is random, so with probability $1/2$ it takes the same step as the target.
+Then its sibling is the target's sibling $s_i$, and it revealed $s_i$'s chain at \emph{its own}
+depth $e'_i$. Useful iff $e'_i \ge e_i$. It stays on the route.
+\item With probability $1/2$ it takes the other step: it lands on $s_i$. Its verifier then
+computed $s_i$'s raw value: this layer is free for the attacker. But it has left the target's
+route.
+\end{itemize}
+
+\textbf{Off the route} (treated as being at a uniformly random node, which is the main
+approximation):
+\begin{itemize}[leftmargin=1.2em]
+\item \emph{Joins}: the next route node $n_{i+1}$ has two parents. One is $n_i$ (excluded: we are
+off-route). The other is one specific node out of $m$, and from there it must take the right step
+($1/2$): probability $\frac{1}{m}\cdot\frac{1}{2} = \frac{1}{2m}$.
+\item \emph{Lands on the sibling}: $s_i$'s other parent, then the step into $s_i$: $\frac{1}{2m}$.
+\item \emph{Reveals the sibling}: $s_i$'s other parent, then the step away from $s_i$, which makes
+$s_i$ its sibling: $\frac{1}{2m}$.
+\end{itemize}
+The last two rows are the ``neighbour'' events from Section 4.
+
+\textbf{The scale}: $1/(2m) \approx 1/2000$ per signature per layer for $m = 1019$. An off-route
+signature is a weak, rare helper. The real danger is signatures \emph{on} the route: each of them
+reveals the sibling at every layer it stays on, at its own depths. The fixed-sum rule makes one
+such signature nearly useless across a block (it would need its depths to dominate the target's,
+which for equal sums means identical codewords). But \emph{two} on-route signatures give the
+coordinate-wise maximum of their depths, which can dominate many codewords: the effect from the
+Primer's example.
+\end{ann}
+
+\begin{orig}[(§5.2, ¶2)]
+In addition the sibling is taken to be computable with probability $\theta^2$, where $\theta$ is
+the stationary fraction of nodes in a layer that have a known chain point, obtained from a
+two-term fixed-point recursion in $q/m$.
+\end{orig}
+
+\begin{ann}{The $\theta^2$ term: siblings computed from their children}
+The fourth way to get $s_i$: both its children have known chain points (computability rule (b)
+above). If a fraction $\theta$ of nodes in a layer have a known chain point, and the two children
+are treated as independent, both are known with probability $\theta^2$.
+
+\textbf{``stationary'', ``fixed-point recursion''}: what fraction of nodes have known chain points?
+A node's chain is known if its raw value is known or it was revealed as some signature's sibling.
+Its raw value is known if a route passed through it \emph{or} both its children's chains are known.
+That is self-referential across layers. The code (\texttt{ring\_exact.py}) solves it by
+iterating, with $x = 1-(1-1/m)^q$ the chance a given node is on some route:
+\[
+\theta = 1 - (1-\rho)(1-x), \qquad \rho = 1 - (1-x)(1-\theta^2),
+\]
+until it stops changing. Here $\rho$ is ``raw value known'' and $\theta$ ``chain point known''. For
+small $q/m$, $\theta \approx 2q/m$: each signature marks about two nodes per layer (its route node
+and its sibling). For $q = 8$, $m = 1019$: $\theta \approx 0.016$, $\theta^2 \approx 0.00025$ per
+layer. Small, but it is a free pass at any depth.
+\end{ann}
+
+\begin{orig}[(§5.2, ¶3)]
+The count tracks the number of signatures on the route and, within the current block of $g$
+layers, the partial depth sum of the target and of each signature on the route. Depths are drawn
+from the exact conditional law of a uniform fixed-sum codeword. A signature that joins mid-block
+receives a partial sum drawn from the law of a codeword prefix. Blocks are independent given the
+number of signatures on the route at their boundary, so $C(q)$ is a product of a small transfer
+matrix over blocks, with a separate last factor for the bottom secret. We then average $C(q)$
+over the Poisson law of $q$ and multiply by $\tau$.
+\end{orig}
+
+\begin{ann}{How the count works: a Markov chain down the route}
+\textbf{The state.} At each layer the calculation keeps a probability distribution over states of
+the form
+\[
+\big(\,r,\ \ \sigma_{\text{target}},\ \ \sigma_1, \dots, \sigma_r\,\big)
+\]
+where $r$ is how many earlier signatures are currently on the target's route (capped at 2 or 3),
+and the $\sigma$'s are the partial sums of depths so far \emph{within the current block}, for the
+target and for each on-route signature. Off-route signatures are not tracked individually; their
+effect enters through the $1/(2m)$ and $\theta^2$ probabilities.
+
+\textbf{Why partial sums are enough.} A uniform fixed-sum codeword, conditioned on the first few
+depths, is uniform over the ways to complete it, and that depends only on how much of the sum
+$E$ has been used. So given the partial sum, the next depth has a known exact distribution (the
+``exact conditional law''). At each layer the calculation draws, in distribution, the target's
+depth and each on-route signature's depth, and checks the covering condition: does
+\emph{some} helper reveal at depth $\ge$ the target's, or is the sibling free?
+
+\textbf{``A signature that joins mid-block receives a partial sum drawn from the law of a codeword
+prefix''}: if a signature joins the route at the third layer of a block, it has already used two
+of its five depths somewhere else; their sum is random with a known distribution.
+
+\textbf{Transfer matrix.} At a block boundary all partial sums reset (new codewords start), so the
+only thing carried from one block to the next is $r$. Let $K[r_{\text{in}}, r_{\text{out}}]$ be
+the probability that a block is fully covered \emph{and} ends with $r_{\text{out}}$ on-route
+signatures, given $r_{\text{in}}$ at its start. Then
+\[
+C(q) \;\approx\; \pi_0^{\top}\, K^{\,(D+1)/g \,-\, 1}\, k_{\text{last}},
+\]
+where $\pi_0$ is the distribution of $r$ at the top (including the top-tree condition) and
+$k_{\text{last}}$ is the last block, which also includes the bottom-secret condition. $K$ is only
+$3\times 3$ or $4 \times 4$ (for $r = 0..2$ or $0..3$). The matrix product sums over every way the
+number of on-route helpers can evolve down the route.
+
+\textbf{Poisson averaging and $\tau$.} Finally equation (1): $\rho = \tau \cdot \sum_q
+\Pr[N = q]\, C(q)$ with $N$ Poisson of mean $Q/2^h$.
+\end{ann}
+
+\begin{intuition}{where the security really comes from}
+With $r = 0$ (nobody on the route), the target is covered at a layer only with probability about
+$2/(2m) + \theta^2 \approx 1/m$: the two off-route neighbour events and the $\theta^2$ term. To
+survive $D = 44$ layers that way is hopeless. So in practice covering needs helpers on the route:
+signatures that started at $n_0$, or joined at rate $1/(2m)$ per layer. Each on-route helper
+leaves the route with probability $1/2$ per layer (taking the other step, which makes that one
+layer free), so helpers do not stay long. And while they stay, the fixed-sum rule means one
+helper alone almost never suffices across a block. The scheme's security is the product of all
+of these small probabilities over 9 blocks.
+\end{intuition}
+
+\subsection{Approximations}
+
+\begin{orig}[(§5.3)]
+\begin{itemize}
+\item Signatures off the route are placed uniformly and independently at every layer.
+\item At most two or three signatures are tracked on the route at once
+  (Section~\ref{sec:params} says which). States with more are dropped, which understates
+  coverage.
+\item Computability through two known children is treated as an independent event with a
+  stationary probability.
+\item A signature that has just left the route is treated as an ordinary off-route signature at
+  the next layer.
+\item The count is used only where the number of signatures per bottom key is at most 15\% of
+  the width.
+\end{itemize}
+\end{orig}
+
+\begin{ann}{Each approximation and which way it errs}
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Uniform off-route positions.} In reality an off-route signature's position is
+correlated across layers (it moves by $0$ or $X_i$). The halving schedule makes the true
+behaviour \emph{less} dangerous than uniform within $\log_2 m$ layers (Section 7 argues this). The
+direction at greater depth is not known.
+\item \textbf{Cap on tracked on-route signatures.} States with more than 2 (or 3) on-route helpers
+are discarded. Those are exactly the states most likely to lead to coverage, so dropping them
+\emph{under}states $C(q)$, which \emph{over}states security. The author measures this: going from
+2 to 3 lowers security by 0.3--0.5 bits. (Going to 4 would presumably lower it a little more;
+not measured.)
+\item \textbf{Independence for the $\theta^2$ term.} A modelling simplification; small at
+$q/m \le 15\%$.
+\item \textbf{A signature that just left the route is treated as random.} In reality, having just
+stepped onto the sibling, it is at a specific place relative to the route. The author argues
+(Section 7) that with halving it cannot rejoin for about $\log_2 m$ layers, so treating it as
+able to rejoin at the uniform rate is conservative.
+\item \textbf{$q \le 0.15\,m$.} At high density the approximations break down; the count is not
+used there. Note that $q$ here is the signatures per bottom key, and that the Poisson tail means
+some keys exceed the mean. For 1\x, mean 8 against $m = 1019$ is 0.8\%; for 8\x, mean 128
+against $m = 16{,}381$ is also 0.8\%.
+\end{enumerate}
+\end{ann}
+
+\subsection{Validation}\label{sec:validation}
+
+\begin{orig}[(§5.4, ¶1 and table)]
+Plain sampling works on small instances: draw $q$ random signatures, count the covered targets
+exactly with a memoized pass over the layers, and average. The exact counter was checked against
+a brute-force closure on 1,120 tiny histories. The table gives security in bits, for one chain
+per node and halving offsets.
+\begin{center}
+\begin{tabular}{rrcrcc}
+\toprule
+$m$ & $D$ & $c, g, E$ & $q$ & Sampled & Count \\
+\midrule
+509 & 11 & 4, 6, 6 & 2 & 35.43 & 35.35 \\
+509 & 11 & 4, 6, 6 & 8 & 30.36 & 30.26 \\
+509 & 11 & 4, 6, 6 & 24 & 25.16 & 25.09 \\
+2029 & 11 & 4, 6, 6 & 8 & 34.74 & 34.74 \\
+2029 & 11 & 4, 6, 6 & 32 & 29.97 & 30.01 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{orig}
+
+\begin{ann}{Three levels of checking}
+\textbf{Level 1, brute force.} For tiny rings, \texttt{ring.py} computes the full ``closure'':
+start from every value the signatures disclosed, apply every forward hash rule repeatedly until
+nothing new appears, then enumerate every possible target and check it. This is the ground truth
+of the forward-computation model, but it only works for toy sizes. It was used to check\ldots
+
+\textbf{Level 2, exact counter.} A faster exact algorithm (``memoized pass over the layers''): for a
+given history, count covered targets by dynamic programming bottom-up. Agrees with brute force on
+1,120 tiny histories. Fast enough for $m$ in the thousands and $D = 11$.
+
+\textbf{Level 3, sampling vs.\ the approximate count.} Draw many random histories of $q$
+signatures, run the exact counter, average: an unbiased estimate of $C(q)$. Compare with the
+approximate count. They agree to within 0.1 bits, at security levels of 25--35 bits.
+
+\textbf{Why these instances?} $D = 11$ gives 12 layers, two blocks of 6; $m = 509$ and $2029$
+bracket the real widths; $q$ up to 24 of 509 is 4.7\% density. Security around 30 bits means
+covered targets are common enough (one in a billion) to measure by sampling.
+\end{ann}
+
+\begin{orig}[(§5.4, ¶2)]
+The two agree to within 0.1 bits. Raising the number of tracked signatures from two to three
+lowered the full-size results by 0.3 to 0.5 bits. We hold back one bit of margin in every
+parameter set.
+\end{orig}
+
+\begin{ann}{The safety margin}
+Known error sources: up to 0.1 bits (count vs.\ sampling, small instances) and 0.3--0.5 bits
+(truncating at 2 tracked signatures). Every parameter set is required to reach 129 bits by the
+count, so as to claim 128. Whether one bit is enough at full depth is exactly what cannot be
+verified (next paragraph).
+\end{ann}
+
+\begin{orig}[(§5.4, ¶3)]
+Sampling cannot be used at full size. At the widths and depths of Section~\ref{sec:params}
+almost every random history covers only its own signatures, and the mean is carried by rare
+histories in which signatures share long stretches of route. An importance sampler steered
+toward such histories did not converge reliably at full size. The full-size figures therefore
+rest on the count alone.
+\end{orig}
+
+\begin{ann}{Why simulation fails at full size}
+At full size $C(q) \approx 2^{-113}$. A random history of 8 signatures covers its own 8 signed
+targets (trivially) and essentially nothing else: $8$ out of $2^{145.9}$ targets. The true average
+$2^{-113}$ comes from histories so rare (several signatures sharing long stretches of route)
+that you would need on the order of $2^{100}$ random draws to see one. Plain Monte Carlo is
+hopeless.
+
+\textbf{Importance sampling} is the standard fix: deliberately draw histories from a biased
+distribution that produces the rare cases often, then reweight. It works only if the biased
+distribution matches the true contributors well; here it did not converge
+(\texttt{results/conv.txt} in the repository). So at full size the numbers are the count's
+alone, validated only at 12 layers.
+\end{ann}
+
+%======================================================================
+\section{Parameters and comparison}\label{sec:params}
+
+\subsection{Cost model and constraints}
+
+\begin{orig}[(§6.1)]
+Costs are SHA-256 compressions under the model of the SHRINCS parameter
+study~\cite{SP-REPO}, with 16-byte hashes. The reference point is the stateless path of the
+SHRINCS draft: $h = 45$ in $d = 5$ layers, Winternitz parameter 16 with a checksum, and FORS with
+10 trees of height 13. In that model it has a 5,777-byte signature, 1,707,229 compressions to
+sign, 1,578 to verify on average, and 130.2 bits after $2^{40}$ signatures.
+
+Every design below satisfies $\rho \le 2^{-128}$ at $Q = 2^{40}$, signs within the stated
+multiple of the draft's cost, and verifies in at most 1,578 compressions.
+\end{orig}
+
+\begin{ann}{The yardstick}
+\textbf{SHA-256 compressions}: SHA-256 processes 64-byte blocks; a hash call on short inputs costs
+one or two compression-function calls. Counting compressions rather than ``hash calls'' is more
+faithful to real CPU time, and Blockstream's model does this carefully. (So the ring's own
+formula (9) counts \emph{calls}; the paper's verification ratios come from the compression model.)
+
+\textbf{The draft's numbers}, decoded:
+\begin{itemize}[leftmargin=1.2em]
+\item $h = 45$, $d = 5$: five hypertree layers of height 9.
+\item Winternitz parameter $w = 16$: each chain encodes 4 bits; 128/4 = 32 message chains + 3
+checksum chains = 35 values per WOTS signature.
+\item FORS 10 trees of height 13: 140 values, 2,240 bytes.
+\item 1,707,229 compressions to sign, 1,578 to verify: the budgets.
+\item 130.2 bits: the draft itself has 2.2 bits of slack.
+\end{itemize}
+
+\textbf{The hard constraints} for any competitor: $\rho \le 2^{-128}$; signing within $1\times$ (or
+$2\times$, $8\times$) of 1,707,229; verification $\le 1{,}578$. Verification is capped at the
+draft's level in both scenarios, because every Bitcoin node verifies every signature.
+\end{ann}
+
+\subsection{Search space}
+
+\begin{orig}[(§6.2)]
+Both bottom keys are paired with the same hypertree options: any height $h$, any number of
+layers with heights differing by at most one, Winternitz parameter 4 to 256, and
+WOTS+C~\cite{HKRY23} with up to eight chains forced to zero and a free target sum. Signing cost
+counts all retries.
+\begin{itemize}
+\item \textbf{Ring.} Widths are the largest suitable primes below powers of two from $2^9$ to
+  $2^{16}$, chain lengths 2 to 6, block sizes 3 to 6, block sums up to 12, and a real-valued
+  retry threshold. Security is the count of Section~\ref{sec:coverage} with one bit of margin.
+\item \textbf{BGS-CC.} The parameter sets are the 121,410 sets that the search
+  in~\cite{SP-REPO} stored for $Q = 2^{40}$, with their stored coverage bounds. Its
+  documentation states that the search over chain capacities has not converged.
+\end{itemize}
+Both results are the best in these grids, which makes them reasonably optimized and not optimal.
+\end{orig}
+
+\begin{ann}{What was searched}
+\textbf{Hypertree options (shared).} Height $h$ and number of layers $d$ free (heights within one of
+each other, e.g.\ 10, 9, 9, 9). Winternitz parameter $w$ from 4 to 256 (bits per chain from 2 to
+8: bigger $w$ means fewer, longer chains: fewer bytes, more hashing). \textbf{WOTS+C} (Primer P8):
+no checksum; instead the signer grinds until the digits hit a target sum, and optionally until
+some chains are zero (a zero chain need not be sent).
+
+\textbf{Ring grid.} Widths: ``largest suitable prime below $2^k$'' for $k = 9..16$: 509, 1019, 2029,
+\ldots, up to 65,521-ish (``suitable'' = 2 is a primitive root). Since the top tree has
+$\lceil\log_2 m\rceil$ levels anyway, choose $m$ just under a power of two to get the most width
+per top-tree byte. Chain lengths 2--6, block sizes 3--6, block sums $\le 12$.
+
+\textbf{BGS-CC grid}: not re-searched; taken as stored by Blockstream. Fair in that both use the
+same hypertree options and cost model; not fully fair in that the BGS-CC side may be
+under-optimized (stated).
+\end{ann}
+
+\subsection{Signing at the draft's cost}
+
+\begin{orig}[(§6.3, table)]
+\begin{center}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{3.2cm}YYY}
+\toprule
+ & SHRINCS draft & BGS-CC & Ring \\
+\midrule
+Signature & 5,777~B & 3,605~B & 3,429~B \\
+Signing & 1.00\x & 0.97\x & 0.99\x \\
+Verification & 1.00\x & 0.85\x & 0.89\x \\
+Hypertree & $h = 45$, 5 layers, 35 values per layer & $h = 37$, 4 layers, 30 values per layer
+  & $h = 37$, 4 layers, 30 values per layer \\
+Bottom key & 140 values, 2,240~B & 66 values, 1,060~B & 55 values, 884~B \\
+Signatures per bottom key, mean & $1/32$ & 8 & 8 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{orig}
+
+\begin{ann}{Reading the comparison table}
+\textbf{The big story is the hypertree.} Both new designs drop from 5 layers to 4 (one whole WOTS
+signature gone) and from $h = 45$ to $h = 37$ (8 fewer authentication-path values). They can
+afford it only because their bottom keys tolerate a mean of 8 signatures per key, where FORS was
+sized for $1/32$.
+
+\textbf{A byte reconstruction} (annotator's, from the stated parameters):
+\begin{center}
+\begin{tabular}{@{}lrr@{}}
+\toprule
+& Draft & Ring (1\x) \\
+\midrule
+WOTS signatures & $5 \times 35 \times 16 = 2{,}800$ & $4 \times 30 \times 16 = 1{,}920$ \\
+WOTS+C counters ($4$ B each) & -- & $16$ \\
+Auth paths ($h$ values) & $45 \times 16 = 720$ & $37 \times 16 = 592$ \\
+Randomizer & 16 & 16 \\
+Bottom key & 2,240 & 884 \\
+\midrule
+Sum & 5,776 & 3,428 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Both sums are one byte below the paper's totals, consistently, which suggests a one-byte field in
+the cost model that this reconstruction does not know about. The 1,936 bytes the paper later
+gives for ``four Winternitz signatures'' matches $1{,}920 + 16$ above.
+
+\textbf{Bottom key}: ring 55 values $= k + D + 1 = 10 + 44 + 1$ (884\,B including its 4-byte
+counter) vs.\ BGS-CC's 66. That 11-value (176-byte) difference is the whole gap between the
+designs.
+\end{ann}
+
+\begin{orig}[(§6.3, ¶1--2)]
+The two new designs share one hypertree: layer heights 10, 9, 9, 9, Winternitz parameter 16, two
+zero chains and target sum 225, which takes about 16,300 counter tries per layer.
+\begin{itemize}
+\item \textbf{Ring:} $m = 1019$, $D = 44$, $c = 6$, $g = 5$, $E = 12$, giving 1,190 depth
+  patterns per block and 145.9 bits on first use. The count gives 113.6 bits before the retry
+  rule, tracking two signatures on the route; tracking three gives 113.1. With the one-bit
+  margin on the first figure the retry rule supplies 15.4 bits, about 43,000 tries.
+\item \textbf{BGS-CC:} $K = 1$, $L = 5$, $r = 10$, $B = 2$, $O = 32$, capacities
+  $(2, 4, 4, 5, 4, 4)$, $E = 10$, $\Delta = 141{,}312$, with stored coverage 128.013 bits, of
+  which the retry rule supplies 14.9.
+\end{itemize}
+\end{orig}
+
+\begin{ann}{The chosen parameters, checked}
+\textbf{Hypertree.} $10+9+9+9 = 37 = h$. $w = 16$: 32 four-bit chains; two are forced to zero by
+grinding and omitted, leaving 30. ``Target sum 225'': the 32 digits must sum to exactly 225
+(WOTS+C's replacement for the checksum); getting that plus two zeros takes about 16,300 tries per
+layer.
+
+\textbf{Ring, the security budget, line by line}:
+\begin{center}
+\begin{tabular}{@{}lr@{}}
+\toprule
+First use (no prior signatures): $\log_2(1019 \cdot 2^{44} \cdot 1190^9)$ & 145.9 bits \\
+After averaging over keys with Poisson(8) prior signatures & 113.6 bits \\
+minus the safety margin & $-1.0$ \\
+plus grinding, $\log_2(1/\tau)$ & $+15.4$ \\
+\midrule
+Total & 128.0 bits \\
+\bottomrule
+\end{tabular}
+\end{center}
+$2^{15.4} \approx 43{,}000$ encoder tries per signature, cheap next to the 323,022-call ring
+build. ``Tracking three gives 113.1'': 0.5 bits lower, within the 1-bit margin.
+
+\textbf{BGS-CC}: these are BGS-CC's own parameter names (from \cite{RY26} and \cite{SP-REPO});
+$L = 5$ means 32-leaf trees and $r = 10$ means ten layers; the others concern its chain
+capacities and encoding, and are not needed to follow this paper. Its coverage, 128.013 bits,
+includes 14.9 bits of grinding.
+\end{ann}
+
+\begin{orig}[(§6.3, table and ¶3)]
+Security in bits against a target, before the retry rule, at a bottom key that has signed $q$
+times:
+\begin{center}
+\begin{tabular}{lrrrrrrr}
+\toprule
+$q$ & 1 & 2 & 4 & 8 & 16 & 32 & 64 \\
+\midrule
+BGS-CC, 66 values & 158.0 & 139.3 & 128.8 & 118.9 & 108.3 & 96.5 & 83.3 \\
+Ring, 55 values & 145.9 & 129.5 & 123.8 & 117.1 & 108.9 & 98.9 & 86.1 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The ring starts lower because it reveals fewer values, and it loses less with each further
+signature. The two cross near 16 signatures per key. The BGS-CC row is that paper's exact
+formula; the ring row is the count of Section~\ref{sec:coverage}.
+\end{orig}
+
+\begin{ann}{The decay curves: the most informative table in the paper}
+Each column is $-\log_2 C(q)$: security against a random target once the key has made $q$
+signatures. Lose bits per \emph{doubling} of $q$:
+\begin{center}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+doubling & 1$\to$2 & 2$\to$4 & 4$\to$8 & 8$\to$16 & 16$\to$32 & 32$\to$64 \\
+\midrule
+BGS-CC & $-18.7$ & $-10.5$ & $-9.9$ & $-10.6$ & $-11.8$ & $-13.2$ \\
+Ring & $-16.4$ & $-5.7$ & $-6.7$ & $-8.2$ & $-10.0$ & $-12.8$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{``the ring starts lower''}: at $q = 1$ the column is (almost) the first-use entropy: 145.9 vs
+158.0 bits. Fewer revealed values means fewer bits of message encoded. (Fun detail: for the ring,
+$q = 1$ is exactly the 145.9 first-use number: one prior signature essentially never helps.)
+
+\textbf{``loses less with each further signature''}: from $q = 2$ to $q = 16$ the ring loses about
+21 bits where BGS-CC loses 31. That is the uniform-exposure claim of the introduction showing up in
+numbers: no part of the ring's signature is a ``cheap'' sibling.
+
+\textbf{Crossover near $q = 16$}: below it BGS-CC is stronger per key; above it the ring is. Why the
+ring still wins overall at mean 8: because of the Poisson tail (equation (1) annotation): the
+average $\E[C(N)]$ is dominated by keys with $N$ well above 8, where the ring is stronger, and
+because it achieves this with 11 fewer values. Concretely, BGS-CC's average works out to
+$128.013 - 14.9 \approx 113.1$ bits against the ring's 113.6, even though at exactly $q = 8$ BGS-CC
+is 1.8 bits ahead.
+
+\textbf{Implication}: the more reuse per key a design tolerates, the better the ring looks. Hence
+the 8\x\ scenario.
+\end{ann}
+
+\subsection{Signing at eight times the draft's cost}
+
+\begin{orig}[(§6.4)]
+With more signing work the hypertree can drop to three layers, which removes a whole Winternitz
+signature. That forces a shorter hypertree and far more signatures per bottom key, which the ring
+absorbs by growing wide.
+\begin{center}
+\begin{tabularx}{\linewidth}{lY}
+\toprule
+Part & Value \\
+\midrule
+Hypertree & $h = 33$ in 3 layers of height 11; Winternitz parameter 64, 22 values per layer,
+  target sum 985, about 105,000 tries per layer \\
+Ring & $m = 16{,}381$, $D = 44$, $c = 4$, $g = 5$, $E = 8$ \\
+Signatures per bottom key, mean & 128 \\
+Coverage & 132.9 bits on first use; 109.7 bits at 128 signatures; 109.6 bits averaged, three
+  signatures tracked \\
+Retry rule & 19.4 bits, about 708,000 tries \\
+Signature & 2,561~B: 1,612~B hypertree and randomizer, 948~B bottom key \\
+Signing & 7.87\x\ the draft: 9.0 million compressions for the trees, 3.7 million for the ring,
+  0.7 million in retries \\
+Verification & 0.99\x\ the draft \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+BGS-CC in the same search at this budget gives 2,673 bytes, also with three layers. At twice the
+draft's signing cost the ring gives 3,061 bytes with four layers, and three layers do not yet
+pay.
+\end{orig}
+
+\begin{ann}{Why 8\x\ buys so much, and the chain of consequences}
+\textbf{The causal chain}, as the paragraph compresses it:
+\begin{enumerate}[leftmargin=1.4em]
+\item Dropping to 3 hypertree layers saves a whole WOTS signature (several hundred bytes).
+\item Signing builds one tree per hypertree layer, about $2^{h/d}$ WOTS keys each. With $d = 3$
+the trees get tall fast, so to stay within the 8\x\ budget the total height must come down:
+$h = 33$ (3 layers of 11, i.e.\ $2^{11} = 2{,}048$ WOTS keys per tree).
+\item $h = 33$ means $2^{40}/2^{33} = 128$ signatures per bottom key on average.
+\item The FTS must survive 128 uses. The ring does this by going wide: $m = 16{,}381$. Every
+reuse-event probability scales like $1/m$, so 16$\times$ the width roughly offsets 16$\times$ the
+reuse. The cost: only 4 more hash values ($k = 14$), but 16$\times$ the build work (3.7 million
+calls; recomputed from formula (8): 3,718,486).
+\end{enumerate}
+
+\textbf{Other numbers, checked}: $|\cL|$ for $c = 4, g = 5, E = 8$ is 320, so first use is
+$\log_2 16381 + 44 + 9\log_2 320 = 14.0 + 44 + 74.9 = 132.9$ bits. \checkmark. Bottom key $4 + 16
+\times 59 = 948$ bytes. \checkmark. $w = 64$ means 6 bits per chain, so 22 chains cover 128 bits (21.3
+rounded up). Signature 2,561 = 1,612 + 948 + 1 (the same unexplained byte as before).
+
+\textbf{``109.7 bits at 128 signatures; 109.6 averaged''}: contrast with the 1\x\ case, where the
+mean-$q$ figure (117.1) and the average (113.6) differed by 3.5 bits. With mean 128 the Poisson
+distribution is relatively tight (standard deviation $\approx 11$, under 9\% of the mean), so the
+tail matters little. With mean 8 (standard deviation $\approx 2.8$, 35\% of the mean) it matters a
+lot. Heavy, uniform reuse is easier to secure than light, lumpy reuse.
+
+\textbf{Grinding}: $128 + 1 - 109.6 = 19.4$ bits, $2^{19.4} \approx 690{,}000$; the paper's
+``about 708,000'' presumably reflects the unrounded threshold ($2^{19.43}$).
+
+\textbf{``three layers do not yet pay'' at 2\x}: at 2\x\ budget the trees for 3 layers are too
+expensive, so 4 layers remain optimal, giving 3,061 bytes.
+\end{ann}
+
+%======================================================================
+\section{Limitations and open problems}
+
+\begin{orig}[(§7, ¶1)]
+\paragraph{The analysis is difficult and incomplete.} The count of Section~\ref{sec:coverage} is
+not a proof. It is exact about depth patterns and approximate about where signatures sit, and it
+has been compared with ground truth only on rings of 11 layers, a quarter of the depth of the
+proposed sets. Histories that matter at full size are too rare to sample, so we could not test
+the count there.
+\end{orig}
+
+\begin{ann}{In plain terms}
+\textbf{``exact about depth patterns''}: the fixed-sum codeword probabilities are computed exactly.
+\textbf{``approximate about where signatures sit''}: off-route positions are modelled as uniform.
+\textbf{``rings of 11 layers''}: $D = 11$, i.e.\ 11 steps (12 rings), vs.\ $D = 44$ in the designs.
+This is the paper's central risk: a security estimate extrapolated four-fold in depth.
+\end{ann}
+
+\begin{orig}[(§7, ¶2)]
+\paragraph{Direction of the error.} We expect the stated figures to be conservative, for three
+reasons, none of which is a proof.
+\begin{itemize}
+\item Every parameter set keeps one bit of margin, against a largest observed gap of
+  0.1 bits between count and sampling in Section~\ref{sec:validation} and 0.5 bits from
+  truncating the number of tracked signatures.
+\item The count lets a signature that has just left the route rejoin it at the uniform rate.
+  With halving offsets it cannot rejoin for about $\log_2 m$ layers.
+\item The count places off-route signatures uniformly. With halving offsets, routes from one
+  node cannot collide at all for about $\log_2 m$ layers.
+\end{itemize}
+The effects we cannot bound are the ones that only appear at depth: the offset schedule after it
+wraps around, and correlations between signatures that persist over many blocks.
+\end{orig}
+
+\begin{ann}{The argument for conservatism, and its hole}
+\textbf{Bullet 1}: known errors total at most about 0.6 bits; margin 1 bit.
+
+\textbf{Bullet 2}: a signature that leaves the route (by stepping onto the sibling) and then wanted
+to rejoin would need its route and the target's to re-merge: two different subset sums of offsets
+equal. Halving forbids that for $L \approx \log_2 m$ layers. The count instead allows it at rate
+$1/(2m)$ per layer. So, for these layers, the count overstates the attacker's chances, which
+makes the security estimate conservative.
+
+\textbf{Bullet 3}: same idea for two signatures that started at the same node.
+
+\textbf{The hole}: over 44 layers the offsets are not ``fresh'': after $\sim\log_2 m$ layers subset
+sums collide, routes can re-merge, and a pair of signatures that shared part of a route earlier
+might be more likely than uniform to meet again later. Those long-range correlations are
+precisely what the count cannot see and what sampling cannot reach. The author names this as the
+unbounded risk rather than hiding it.
+\end{ann}
+
+\begin{orig}[(§7, ¶3)]
+\paragraph{No reduction.} Coverage is defined in a model where values can only be computed
+forwards. Hevia and Micciancio~\cite{HM02} prove one-time security for graph-based schemes of
+this shape from standard assumptions, show that target-collision resistance suffices when each
+node uses its own function, and sketch the extension to several signatures. Their bound loses a
+factor in the number of nodes, and no tight analysis of the ring or of BGS-CC in the style of the
+SPHINCS+ proofs exists.
+\end{orig}
+
+\begin{ann}{What a ``reduction'' would buy}
+A \emph{reduction} is a proof of the form: ``any attacker who forges with probability $p$ can be
+turned into an algorithm that breaks property X of the hash with probability about $p/\text{loss}$''.
+\begin{itemize}[leftmargin=1.2em]
+\item \cite{HM02} gives such a proof for \emph{one-time} signatures on general hash graphs.
+\item \textbf{Target-collision resistance (TCR)} is weaker than collision resistance (the attacker
+must find a collision for a target fixed in advance), and so is a safer assumption. It suffices
+when each node uses its own function: exactly what the per-node addresses of Section 3.1 provide.
+\item \textbf{``loses a factor in the number of nodes''}: the ring has $m(D+1) \approx 45{,}000$
+nodes in the 1\x\ design, about $2^{15.5}$ (annotator's arithmetic), so a direct application would
+cost around 15 bits of proven security unless tightened.
+\item \textbf{``in the style of the SPHINCS+ proofs''}: SPHINCS+ has tight proofs using tweakable
+hash functions; nothing comparable has been written for the ring or BGS-CC.
+\end{itemize}
+\end{ann}
+
+\begin{orig}[(§7, ¶4)]
+\paragraph{Not optimal.} The ring grid stops at 6-step chains, blocks of 6 and sums of 12, uses
+one chain length and one block rule for all layers, and ignores the small effect of range
+rejection in the encoder. The BGS-CC sets come from a search that had not converged, and we did
+not search BGS-CC parameters ourselves. A better search could move either number.
+\end{orig}
+
+\begin{ann}{Obvious extensions}
+Note the 1\x\ design sits at the grid's edge ($c = 6$, $E = 12$ are both maxima), suggesting a
+larger grid might improve it. ``One chain length and one block rule for all layers'': the
+parameters could vary by depth (e.g.\ different chain lengths near the top vs.\ bottom). ``Range
+rejection'': the encoder throws away counters whose $j_0$ or block indices are out of range; that
+slightly increases signing cost and, by a tiny amount, changes the bit accounting. Ignored.
+\end{ann}
+
+\begin{orig}[(§7, ¶5)]
+\paragraph{Prior work on the shape.} Bleichenbacher and Maurer~\cite{BM94,BM96} study which
+directed acyclic graphs give the most efficient one-time signatures, measured by message bits
+per one-way function evaluation in key generation. Their best known construction~\cite{BM96} is
+a periodic stack of 12-vertex blocks, each made of three chains of length four, in which a
+signature takes one vertex from every chain of every block and reaches about 0.476 message bits
+per vertex; trees are limited to about 0.416~\cite{BM96b}. Periodic layered graphs whose nodes
+hash two inputs are therefore not new. That graph is three chains wide, its signatures cut across
+the whole graph, and it is analysed for one signature only; the original papers treat the
+combinatorics and leave practical instantiation to later work~\cite{DSS05}. Among recent
+few-time schemes, BGS-CC~\cite{RY26} shares roots between trees, and CUTS~\cite{JTDA26} uses
+fixed-sum chain positions on a single binary tree together with a coverage bound after several
+signatures. The same wiring as the ring, a butterfly graph, has been used to link packets by
+hashes for stream authentication under one ordinary signature~\cite{ZASWW07}. In a search of the
+web and the ePrint archive, without a citation index, we found no layered ring with an offset
+schedule used as a few-time signature and no reuse analysis of such a graph.
+\end{orig}
+
+\begin{ann}{Positioning the novelty claim}
+\textbf{Bleichenbacher--Maurer (1994--96).} The general theory: any DAG of one-way-function
+evaluations can be a one-time signature; the signature is an ``antichain'' of revealed vertices
+(sets where no revealed vertex is computable from another). Their efficiency measure: message
+bits per hash evaluation in key generation. Their best graph (0.476 bits/vertex) beats all trees
+(0.416). So ``layered graphs with two-input nodes'' are 30 years old.
+
+\textbf{How the ring differs}: (i) free width $m$ rather than 3 chains wide; (ii) a signature is a
+single route rather than a cut across the whole graph; (iii) it is designed and analysed for
+\emph{reuse}, which is the whole point of a few-time signature; (iv) it adds chain depths with
+fixed sums.
+
+\textbf{CUTS} \cite{JTDA26}: shares the fixed-sum chain positions and the multi-signature coverage
+analysis, but on a single tree with no node sharing.
+
+\textbf{Butterfly graphs} \cite{ZASWW07}: the ring's wiring (node $j$ to $j$ and $j + X$, with offsets
+halving) is a butterfly network, wrapped onto $\Z_m$. Used before for authenticating video packets
+against loss, where nothing is secret and nothing is revealed.
+
+\textbf{The careful claim}: ``known kind of shape, new use''. The search was by web and ePrint, not
+a citation index, and the paper says so. The repository's \texttt{ring-prior-art.md} documents
+the search.
+\end{ann}
+
+\begin{orig}[(§7, ¶6)]
+\paragraph{Where the bytes remain.} In the 1\x\ design the hypertree is 2,544 of 3,429 bytes, and
+its four Winternitz signatures are 1,936. The few-time signature is no longer the largest part of
+a stateless hash-based signature at this budget, and further gains depend mostly on the number
+and width of the Winternitz layers.
+\end{orig}
+
+\begin{ann}{The closing point --- arguably the most strategic sentence}
+In the draft, FORS was 39\% of the signature. In the ring design, the FTS is 26\% (884 of 3,429
+bytes) and the hypertree is 74\%. The four WOTS signatures alone are 56\%. Further FTS
+improvements have diminishing returns; the next big wins must come from the hypertree: fewer
+layers (which the 8\x\ design shows needs a reuse-tolerant FTS, which the ring is) or cheaper
+WOTS. In a sense, the ring's best feature is not its 884 bytes but that it tolerates heavy reuse
+well, which is what unlocks a smaller hypertree.
+\end{ann}
+
+%======================================================================
+\section*{Acknowledgments}
+\addcontentsline{toc}{section}{Acknowledgments}
+
+\begin{orig}
+The analysis code, the parameter searches and the first draft of this text were produced with
+Claude (Anthropic). The cost model and the stored BGS-CC parameter sets are from the Blockstream
+Research SPHINCS-Parameters repository.
+\end{orig}
+
+%======================================================================
+\section*{References (original, with notes)}
+\addcontentsline{toc}{section}{References}
+
+\begin{ann}{How the references group}
+\textbf{Graph-based OTS theory}: BM94, BM96a, BM96b, HM02, DSS05.
+\textbf{Encoding tricks}: ZCY23 (fixed sums), HKRY23 (grinding: SPHINCS+C, WOTS+C, FORS+C).
+\textbf{The 2025--26 few-time-signature race}: AK25, RZY26, WLCHY26, RY26 (BGS-CC, the baseline),
+JTDA26 (CUTS).
+\textbf{The Bitcoin context}: SHRINCS, SP-REPO (Blockstream's parameter study and cost model).
+\textbf{Same topology elsewhere}: ZASWW07.
+\end{ann}
+
+\begin{thebibliography}{ZASWW07}
+
+\bibitem[AK25]{AK25}
+Mehdi Abri and Jonathan Katz.
+\newblock Shorter hash-based signatures using forced pruning.
+\newblock Cryptology ePrint Archive, Paper 2025/2069, 2025.
+\newblock \url{https://eprint.iacr.org/2025/2069}.
+
+\bibitem[BM94]{BM94}
+Daniel Bleichenbacher and Ueli Maurer.
+\newblock Directed acyclic graphs, one-way functions and digital signatures.
+\newblock In \emph{Advances in Cryptology -- CRYPTO~'94}, volume 839 of \emph{LNCS}, pages
+  75--82. Springer, 1994.
+\newblock \href{https://doi.org/10.1007/3-540-48658-5_9}{doi:10.1007/3-540-48658-5\_9}.
+
+\bibitem[BM96a]{BM96}
+Daniel Bleichenbacher and Ueli Maurer.
+\newblock On the efficiency of one-time digital signatures.
+\newblock In \emph{Advances in Cryptology -- ASIACRYPT~'96}, volume 1163 of \emph{LNCS}, pages
+  196--209. Springer, 1996.
+\newblock \href{https://doi.org/10.1007/BFb0034843}{doi:10.1007/BFb0034843}.
+
+\bibitem[BM96b]{BM96b}
+Daniel Bleichenbacher and Ueli Maurer.
+\newblock Optimal tree-based one-time digital signature schemes.
+\newblock In \emph{STACS~96}, volume 1046 of \emph{LNCS}, pages 363--374. Springer, 1996.
+\newblock \href{https://doi.org/10.1007/3-540-60922-9_30}{doi:10.1007/3-540-60922-9\_30}.
+
+\bibitem[DSS05]{DSS05}
+Chris Dods, Nigel P. Smart, and Martijn Stam.
+\newblock Hash based digital signature schemes.
+\newblock In \emph{Cryptography and Coding 2005}, volume 3796 of \emph{LNCS}, pages 96--115.
+  Springer, 2005.
+\newblock \href{https://doi.org/10.1007/11586821_8}{doi:10.1007/11586821\_8}.
+
+\bibitem[HKRY23]{HKRY23}
+Andreas H\"ulsing, Mikhail Kudinov, Eyal Ronen, and Eylon Yogev.
+\newblock SPHINCS+C: Compressing SPHINCS+ with (almost) no cost.
+\newblock In \emph{IEEE Symposium on Security and Privacy (S\&P) 2023}. IEEE, 2023.
+\newblock Cryptology ePrint Archive, Paper 2022/778, \url{https://eprint.iacr.org/2022/778}.
+
+\bibitem[HM02]{HM02}
+Alejandro Hevia and Daniele Micciancio.
+\newblock The provable security of graph-based one-time signatures and extensions to algebraic
+  signature schemes.
+\newblock In \emph{Advances in Cryptology -- ASIACRYPT 2002}, volume 2501 of \emph{LNCS}, pages
+  379--396. Springer, 2002.
+\newblock \href{https://doi.org/10.1007/3-540-36178-2_24}{doi:10.1007/3-540-36178-2\_24}.
+
+\bibitem[JTDA26]{JTDA26}
+Jamie Judd, Louis Tajan, Conor Deegan, and Furkan Akal.
+\newblock CUTS: Chained uniform-sum tree signatures.
+\newblock Cryptology ePrint Archive, Paper 2026/2455, 2026.
+\newblock \url{https://eprint.iacr.org/2026/2455}.
+
+\bibitem[RY26]{RY26}
+Chongxu Ren and Hongbo Yu.
+\newblock Shorter hash-based signatures via guarded sharing in a DAG model.
+\newblock Cryptology ePrint Archive, Paper 2026/2502, 2026.
+\newblock \url{https://eprint.iacr.org/2026/2502}.
+
+\bibitem[RZY26]{RZY26}
+Chongxu Ren, Kaiyi Zhang, and Hongbo Yu.
+\newblock Shorter hash-based signatures via bucket thinning.
+\newblock Cryptology ePrint Archive, Paper 2026/1328, 2026.
+\newblock \url{https://eprint.iacr.org/2026/1328}.
+
+\bibitem[SHRINCS]{SHRINCS}
+SHRINCS BIP draft.
+\newblock \url{https://github.com/SHRINCS/shrincs-bip}.
+
+\bibitem[SP-REPO]{SP-REPO}
+Blockstream Research.
+\newblock SPHINCS-Parameters.
+\newblock \url{https://github.com/BlockstreamResearch/SPHINCS-Parameters}, commit
+  \texttt{b84af7a}.
+
+\bibitem[WLCHY26]{WLCHY26}
+Lizheng Wang, Qi Liu, Hongrui Cui, Yuncong Hu, and Yu Yu.
+\newblock Shorter few-time signatures from hash chains and blockwise forced pruning.
+\newblock Cryptology ePrint Archive, Paper 2026/2374, 2026.
+\newblock \url{https://eprint.iacr.org/2026/2374}.
+
+\bibitem[ZASWW07]{ZASWW07}
+Zhishou Zhang, John Apostolopoulos, Qibin Sun, Susie Wee, and Wai-Choong Wong.
+\newblock Stream authentication based on generalized butterfly graph.
+\newblock In \emph{IEEE International Conference on Image Processing (ICIP) 2007}. IEEE, 2007.
+\newblock \href{https://doi.org/10.1109/ICIP.2007.4379536}{doi:10.1109/ICIP.2007.4379536}.
+
+\bibitem[ZCY23]{ZCY23}
+Kaiyi Zhang, Hongrui Cui, and Yu Yu.
+\newblock Revisiting the constant-sum Winternitz one-time signature with applications to
+  SPHINCS+ and XMSS.
+\newblock In \emph{Advances in Cryptology -- CRYPTO 2023}, LNCS. Springer, 2023.
+\newblock Cryptology ePrint Archive, Paper 2023/850, \url{https://eprint.iacr.org/2023/850}.
+
+\end{thebibliography}

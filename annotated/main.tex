@@ -1,0 +1,151 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing,shapes.geometric}
+\usepackage[colorlinks,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=green!35!black]{hyperref}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{needspace}
+
+\emergencystretch=2em
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+% ---- macros from the original paper ----
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ch}{\mathrm{ch}}
+\newcommand{\Bin}{\mathrm{Bin}}
+\newcommand{\cL}{\mathcal{L}}
+\newcommand{\x}{$\times$}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% ---- annotation boxes ----
+\definecolor{origbg}{HTML}{F6F5F1}
+\definecolor{origbar}{HTML}{8A8579}
+\definecolor{annbar}{HTML}{2F5D8A}
+\definecolor{annbg}{HTML}{EEF3F8}
+\definecolor{exbar}{HTML}{3C7A4A}
+\definecolor{exbg}{HTML}{EEF6EF}
+\definecolor{intbar}{HTML}{B07A1E}
+\definecolor{intbg}{HTML}{FBF5E9}
+\definecolor{cavbar}{HTML}{A23B3B}
+\definecolor{cavbg}{HTML}{FAEEEE}
+
+\newtcolorbox{orig}[1][]{breakable,enhanced,colback=origbg,colframe=origbg,
+  borderline west={2.5pt}{0pt}{origbar},sharp corners,boxrule=0pt,
+  left=10pt,right=8pt,top=15pt,bottom=6pt,
+  overlay unbroken and first={\node[anchor=north east,font=\sffamily\scriptsize\color{origbar},inner sep=3pt] at (frame.north east) {ORIGINAL TEXT #1};},
+  before skip=10pt,after skip=10pt}
+
+\newtcolorbox{ann}[1]{breakable,enhanced,colback=annbg,colframe=annbg,
+  borderline west={2.5pt}{0pt}{annbar},sharp corners,boxrule=0pt,
+  left=10pt,right=8pt,top=6pt,bottom=6pt,fontupper=\small,
+  title={\sffamily\bfseries\color{annbar}#1},attach title to upper={\par\smallskip},
+  coltitle=annbar,before skip=8pt,after skip=10pt}
+
+\newtcolorbox{example}[1]{breakable,enhanced,colback=exbg,colframe=exbg,
+  borderline west={2.5pt}{0pt}{exbar},sharp corners,boxrule=0pt,
+  left=10pt,right=8pt,top=6pt,bottom=6pt,fontupper=\small,
+  title={\sffamily\bfseries\color{exbar}Worked example: #1},attach title to upper={\par\smallskip},
+  before skip=8pt,after skip=10pt}
+
+\newtcolorbox{intuition}[1]{breakable,enhanced,colback=intbg,colframe=intbg,
+  borderline west={2.5pt}{0pt}{intbar},sharp corners,boxrule=0pt,
+  left=10pt,right=8pt,top=6pt,bottom=6pt,fontupper=\small,
+  title={\sffamily\bfseries\color{intbar}Intuition: #1},attach title to upper={\par\smallskip},
+  before skip=8pt,after skip=10pt}
+
+\newtcolorbox{caveat}[1]{breakable,enhanced,colback=cavbg,colframe=cavbg,
+  borderline west={2.5pt}{0pt}{cavbar},sharp corners,boxrule=0pt,
+  left=10pt,right=8pt,top=6pt,bottom=6pt,fontupper=\small,
+  title={\sffamily\bfseries\color{cavbar}#1},attach title to upper={\par\smallskip},
+  before skip=8pt,after skip=10pt}
+
+\titleformat{\section}{\Large\bfseries\sffamily}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\large\bfseries\sffamily}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\sffamily}{\thesubsubsection}{0.8em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\sffamily\scriptsize Annotated: A Layered-Ring Few-Time Signature (Cohen, 2026)}
+\fancyhead[R]{\sffamily\scriptsize\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+% tikz styles for figures
+\tikzset{
+  node/.style={circle,draw=black!45,fill=white,inner sep=0pt,minimum size=5.2mm},
+  rnode/.style={circle,draw=red!70!black,fill=red!15,very thick,inner sep=0pt,minimum size=5.2mm},
+  snode/.style={circle,draw=blue!70!black,fill=blue!15,very thick,inner sep=0pt,minimum size=5.2mm},
+  edge/.style={draw=black!18,line width=0.5pt},
+  route/.style={draw=red!70!black,line width=1.8pt},
+  sibedge/.style={draw=blue!70!black,line width=1.2pt,dashed},
+  lay/.style={font=\sffamily\scriptsize,anchor=east},
+  off/.style={font=\scriptsize,anchor=west,text=black!70},
+}
+
+\begin{document}
+
+%======================================================================
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+{\sffamily\small ANNOTATED STUDY EDITION\par}
+\vspace{0.8cm}
+{\LARGE\bfseries A Layered-Ring Few-Time Signature for\\[0.2em] Stateless Hash-Based Signatures\par}
+\vspace{0.6cm}
+{\large Bram Cohen, Chia Network --- December 6, 2026\par}
+\vspace{1.2cm}
+{\normalsize with a primer and paragraph-by-paragraph annotations\\
+prepared for Jude Allred\par}
+\vspace{1.5cm}
+\begin{minipage}{0.82\textwidth}\small
+\textbf{How to read this.} The paper is reproduced in full, in order, from its \LaTeX{} source
+(\url{https://github.com/bramcohen/layered-ring-hash-signatures}, MIT licence). Each
+passage of the original sits in a grey box marked \textsf{ORIGINAL TEXT}. Everything else is
+annotation:
+
+\medskip
+\begin{tcolorbox}[colback=annbg,colframe=annbg,borderline west={2.5pt}{0pt}{annbar},sharp corners,boxrule=0pt,left=6pt,top=2pt,bottom=2pt]
+\sffamily\small\textbf{\color{annbar}Blue}: explanation of what the passage says, sentence by sentence.
+\end{tcolorbox}\vspace{-6pt}
+\begin{tcolorbox}[colback=exbg,colframe=exbg,borderline west={2.5pt}{0pt}{exbar},sharp corners,boxrule=0pt,left=6pt,top=2pt,bottom=2pt]
+\sffamily\small\textbf{\color{exbar}Green}: worked examples with small numbers you can check by hand.
+\end{tcolorbox}\vspace{-6pt}
+\begin{tcolorbox}[colback=intbg,colframe=intbg,borderline west={2.5pt}{0pt}{intbar},sharp corners,boxrule=0pt,left=6pt,top=2pt,bottom=2pt]
+\sffamily\small\textbf{\color{intbar}Amber}: intuition --- why the design choice was made.
+\end{tcolorbox}\vspace{-6pt}
+\begin{tcolorbox}[colback=cavbg,colframe=cavbg,borderline west={2.5pt}{0pt}{cavbar},sharp corners,boxrule=0pt,left=6pt,top=2pt,bottom=2pt]
+\sffamily\small\textbf{\color{cavbar}Red}: caveats, and places where the annotation is the
+annotator's interpretation rather than something the paper states.
+\end{tcolorbox}
+
+\medskip
+Part~I is a primer on hash-based signatures that gets you from ``a hash function'' to
+``SPHINCS-style stateless signature with a few-time signature at the bottom''. If those words
+already mean something precise to you, skip to Part~II. Every number the annotations quote was
+recomputed from the paper's own formulas; where a number could not be checked that is said.
+\end{minipage}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+\input{part1}
+\input{part2a}
+\input{part2b}
+\input{part2c}
+\input{part3}
+
+\end{document}

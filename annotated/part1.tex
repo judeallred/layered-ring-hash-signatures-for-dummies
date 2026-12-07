@@ -1,0 +1,269 @@
+%======================================================================
+\part*{Part I --- Primer: what you need before reading the paper}
+\addcontentsline{toc}{part}{Part I --- Primer}
+
+The paper is eight pages long because it assumes you already live inside a small research
+community: people designing post-quantum hash-based signatures for Bitcoin in 2025--26. This
+primer builds that context from the ground up. It is organized as a ladder: each rung uses only
+the ones below it.
+
+\section*{P1. The only tool: a one-way hash function}
+\addcontentsline{toc}{section}{P1. The only tool: a one-way hash function}
+
+Hash-based signatures use nothing but a hash function $H$ (in practice SHA-256, truncated to
+$n = 16$ bytes $= 128$ bits in everything in this paper). Two properties matter:
+
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{One-wayness (preimage resistance).} Given $y = H(x)$ you cannot find $x$, or any
+other $x'$ with $H(x') = y$.
+\item \textbf{Collision / second-preimage resistance.} You cannot find two different inputs with
+the same output.
+\end{itemize}
+
+Why this matters for post-quantum crypto: elliptic-curve signatures (what Bitcoin and Chia use
+today) are broken by a large quantum computer via Shor's algorithm. Hash functions are only
+weakened by Grover's algorithm, which roughly halves the bit security of preimage search. So
+signatures built from hashes alone are the most conservative post-quantum option. Their
+downside is size: they are thousands of bytes, versus 64 bytes for Schnorr. The whole paper is
+about shaving those bytes.
+
+The central asymmetry you should hold in your head through everything that follows:
+\begin{center}
+\fbox{\parbox{0.85\linewidth}{\centering
+\emph{Going forward through a hash is free. Going backward is impossible.}\\
+So anything an attacker learns lets him compute everything ``downstream'' of it,\\
+and nothing ``upstream'' of it.}}
+\end{center}
+
+\section*{P2. Lamport: the simplest one-time signature}
+\addcontentsline{toc}{section}{P2. Lamport: the simplest one-time signature}
+
+To sign a single bit: pick two random secrets $s_0, s_1$, publish $H(s_0), H(s_1)$ as the public
+key. To sign bit $b$, reveal $s_b$. A verifier hashes it and compares. To sign a 128-bit message
+digest, do this 128 times in parallel.
+
+\textbf{Why ``one-time''}: after signing message $M$, an attacker holds $s_b$ for each bit of
+$M$. If you sign a second message $M'$ he holds both secrets for every bit where $M$ and $M'$
+differ, and can mix and match to sign any message that agrees with $M$ or $M'$ bit by bit. Every
+signature \emph{leaks} secrets, and the security question is always: \emph{given the leaked
+values, which other messages can the attacker assemble a signature for?} That question, in a
+more elaborate structure, is what Section~5 of the paper is about.
+
+\section*{P3. Hash chains and Winternitz: trading hashes for bytes}
+\addcontentsline{toc}{section}{P3. Hash chains and Winternitz}
+
+Lamport spends one revealed value per bit. A \textbf{hash chain} packs several bits into one
+value. Take a secret $z_0$ and hash it repeatedly:
+\[
+z_0 \xrightarrow{H} z_1 \xrightarrow{H} z_2 \xrightarrow{H} \cdots \xrightarrow{H} z_c .
+\]
+The end $z_c$ is public. To encode a number $e \in \{0,\dots,c\}$, reveal $z_{c-e}$; the verifier
+hashes it $e$ more times and checks it lands on $z_c$. One revealed value now encodes
+$\log_2(c+1)$ bits instead of one.
+
+\begin{center}
+\begin{tikzpicture}[x=1.9cm]
+\foreach \t in {0,...,4} {\node[draw,rounded corners,minimum width=1.1cm,fill=white] (z\t) at (\t,0) {$z_{\t}$};}
+\foreach \t/\u in {0/1,1/2,2/3,3/4} {\draw[-{Stealth}] (z\t) -- (z\u) node[midway,above,font=\scriptsize] {$H$};}
+\node[above=0.55cm of z0,font=\scriptsize\sffamily,align=center] {secret};
+\node[above=0.55cm of z4,font=\scriptsize\sffamily,align=center] {public end};
+\draw[decorate,decoration={brace,mirror,amplitude=5pt}] (1,-0.45) -- (4,-0.45) node[midway,below=6pt,font=\scriptsize] {revealing $z_1$ = ``depth $e=3$'': verifier hashes 3 times};
+\node[font=\small] at (2,-1.4) {Chain length $c = 4$: depths $0,1,2,3,4$ are possible.};
+\end{tikzpicture}
+\end{center}
+
+\textbf{The weakness}, and the vocabulary the paper uses. The paper calls $e$ the \textbf{depth}:
+the number of hash steps \emph{remaining} from the revealed point to the chain end. If you reveal
+$z_{c-e}$ (depth $e$), anyone can hash forward and obtain depth $e-1$, $e-2$, \ldots, $0$. So:
+
+\begin{center}
+\emph{A value revealed at depth $e$ gives away every smaller depth for free.}
+\end{center}
+
+If a signature uses depth 3 on some chain, an attacker can forge any message that needs depth
+0, 1, 2 or 3 on that chain. Something must stop him from simply ``lowering'' depths.
+
+\textbf{Classic fix: a checksum.} Winternitz (WOTS) appends extra chains encoding the sum of the
+message depths in the opposite direction; lowering a message depth raises the checksum, which
+would require going backward.
+
+\textbf{Newer fix: a fixed sum.} Only allow depth vectors whose entries add up to a fixed constant
+$E$. Now suppose an attacker has depths $(e_1,\dots,e_g)$ and wants $(e'_1,\dots,e'_g)$. He needs
+$e'_j \le e_j$ for every $j$. But both vectors sum to $E$, so if every $e'_j \le e_j$ then every
+$e'_j = e_j$; they are the same vector. \textbf{One signature alone never lets you forge a
+different codeword.} In order-theory terms, the set of fixed-sum vectors is an
+\emph{antichain}: no two are comparable coordinate-wise. This is the ``constant-sum'' idea of
+\cite{ZCY23} that the paper cites. The cost: you must map message digests to fixed-sum vectors,
+and there are fewer such vectors than unrestricted ones, so you need slightly more chains for the
+same number of bits.
+
+\begin{example}{a fixed-sum codebook}
+Chains of length $c = 2$ (depths 0, 1, 2), groups of $g = 3$ chains, fixed sum $E = 3$. The
+allowed vectors are all $(e_1,e_2,e_3)$ with entries in $\{0,1,2\}$ summing to 3:
+\[
+(1,1,1),\ (0,1,2),\ (0,2,1),\ (1,0,2),\ (1,2,0),\ (2,0,1),\ (2,1,0)
+\]
+That is 7 codewords, so one group encodes $\log_2 7 \approx 2.8$ bits. Check the antichain
+property on two of them: $(0,1,2)$ and $(1,0,2)$. Neither is $\le$ the other in every
+coordinate. An attacker holding a signature with $(0,1,2)$ can produce $(0,1,1)$, $(0,0,2)$
+etc., but those sum to less than 3 and are rejected.
+
+But \emph{two} signatures, say $(0,1,2)$ and $(2,1,0)$, together give the attacker the
+coordinate-wise maximum $(2,1,2)$, which dominates $(1,1,1)$, $(2,1,0)$, $(0,1,2)$, $(1,0,2)$,
+$(2,0,1)$. So with two signatures he can forge 5 of 7 codewords in this group. This ``union of
+what was revealed'' effect is exactly what makes few-time security hard to analyse.
+\end{example}
+
+\section*{P4. Merkle trees: one public key for many one-time keys}
+\addcontentsline{toc}{section}{P4. Merkle trees}
+
+A Merkle tree hashes $2^k$ leaves pairwise up to a single root. To prove that a leaf belongs, you
+give the $k$ \textbf{siblings} along its path (the \emph{authentication path}); the verifier
+hashes upward and compares with the root. The word \emph{sibling} recurs throughout the paper
+with exactly this meaning: \emph{the other input to a hash on the path, which the verifier
+cannot compute and so must be given}.
+
+Put a one-time public key at every leaf and you get a key that can sign $2^k$ times, as long as
+you never reuse a leaf. That requires remembering which leaves are used, i.e. \textbf{state}.
+State is dangerous: restore a wallet from backup, sign twice from the same leaf, and you leak
+secrets. Hence the push for stateless schemes.
+
+\section*{P5. SPHINCS+/SLH-DSA: going stateless with a hypertree}
+\addcontentsline{toc}{section}{P5. SPHINCS+ and the hypertree}
+
+\textbf{Idea:} make the tree so big ($2^h$ leaves, $h \approx 40$--$64$) that you can pick a leaf
+\emph{pseudo-randomly from the message hash} and collisions are rare. No state needed.
+
+A single tree of height 45 is impossible to build, so it is split into a \textbf{hypertree}: $d$
+layers of smaller Merkle trees, each of height $h/d$. Each leaf of an upper tree is a Winternitz
+one-time key that signs the root of a tree in the layer below. Only the trees on the path to the
+chosen leaf are ever built (from a seed), so signing cost is about $d \cdot 2^{h/d}$ hashes.
+
+\begin{center}
+\begin{tikzpicture}[scale=0.85]
+\tikzset{tri/.style={draw,isosceles triangle,isosceles triangle apex angle=60,shape border rotate=90,minimum height=1.2cm,inner sep=0pt,fill=black!4}}
+\node[tri] (t1) at (0,4.2) {};
+\node[font=\scriptsize,align=left,anchor=west] at (1.3,4.4) {top Merkle tree: its root is the public key};
+\node[tri] (t2) at (0,2.2) {};
+\node[font=\scriptsize,anchor=west] at (1.3,2.4) {its root is signed by a WOTS key at a leaf above};
+\node[tri] (t3) at (0,0.2) {};
+\node[font=\scriptsize,anchor=west] at (1.3,0.4) {$d$ layers in all, total height $h$};
+\draw[-{Stealth},thick] (0.25,3.6) -- (0.1,2.85);
+\draw[-{Stealth},thick] (-0.2,1.6) -- (-0.05,0.85);
+\node[draw=red!70!black,fill=red!10,rounded corners,font=\scriptsize,align=center] (f) at (0,-1.6) {\textbf{few-time signature (FTS)}\\ ``bottom key'' --- signs the message};
+\draw[-{Stealth},thick,red!70!black] (0.15,-0.4) -- (f);
+\node[font=\scriptsize,align=left,anchor=west] at (2.3,-1.6) {$\leftarrow$ \textbf{this paper replaces this box}};
+\end{tikzpicture}
+\end{center}
+
+\textbf{Size accounting} of one stateless signature:
+\begin{itemize}[leftmargin=1.2em]
+\item per hypertree layer: one WOTS signature (e.g. 35 values with $w = 16$ and checksum) plus
+$h/d$ authentication-path values;
+\item a randomizer and some counters;
+\item the bottom few-time signature.
+\end{itemize}
+In the SHRINCS draft that the paper compares against, the total is 5,777 bytes and the bottom
+FTS (FORS) is 2,240 of them.
+
+\section*{P6. Why the bottom key must be ``few-time'', and the central trade-off}
+\addcontentsline{toc}{section}{P6. Few-time signatures and the central trade-off}
+
+Because the leaf is chosen by hashing the message, two messages can land on the same bottom
+key. With $Q$ signatures spread over $2^h$ bottom keys, the number of signatures that land on a
+given key is binomial, $\Bin(Q, 2^{-h})$, with mean $Q/2^h$. So the bottom key cannot be one-time;
+it must stay secure after being used a handful of times: a \textbf{few-time signature (FTS)}.
+
+\begin{intuition}{the knob that drives the whole paper}
+There is a dial between the hypertree and the FTS.
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Large $h$} (draft: $h = 45$, $Q = 2^{40}$, mean $2^{40}/2^{45} = 1/32$ signatures
+per key). Keys are rarely reused, so the FTS can be weak, but the hypertree is tall: more
+authentication-path values and more layers. Each extra layer is a whole extra WOTS signature
+(about 500 bytes).
+\item \textbf{Small $h$} (the paper's $h = 37$, mean $2^{40}/2^{37} = 8$ signatures per key; or
+$h = 33$, mean 128). The hypertree shrinks, possibly by a whole layer, but the FTS must survive
+being used 8 or 128 times, and more on unlucky keys.
+\end{itemize}
+A better FTS, one whose security decays slowly with reuse, lets you turn the dial toward a
+smaller hypertree. That is the real payoff: in the paper's best design the FTS is only 884
+bytes, and the hypertree is 2,544.
+\end{intuition}
+
+\textbf{FORS} (the FTS of SPHINCS+/SLH-DSA) is $k$ Merkle trees of height $a$; the message picks
+one leaf per tree and the signature reveals that leaf's secret plus its $a$ siblings:
+$k(a+1)$ values. Draft: 10 trees of height 13 gives $10 \times 14 = 140$ values $\times$ 16 bytes
+$= 2{,}240$ bytes. After $q$ signatures an attacker knows about $q$ leaves per tree, so a
+random target has probability about $(q/2^{a})^{k}$ of being forgeable.
+
+\section*{P7. Measuring few-time security: ``coverage'' in the forward-computation model}
+\addcontentsline{toc}{section}{P7. Coverage and the forward-computation model}
+
+All recent FTS papers measure security the same way, and the paper adopts it:
+
+\begin{enumerate}[leftmargin=1.5em]
+\item The attacker sees $q$ honest signatures from one bottom key.
+\item He knows every value those signatures revealed, plus everything computable from them
+\emph{by running hashes forward} (the ``forward-computation model''; no inversion, no
+collisions).
+\item He picks a new message. Its hash determines a random \textbf{target}: the exact set of
+values (and chain depths) a valid signature must contain.
+\item The target is \textbf{covered} if every value it needs is in his computable set.
+\end{enumerate}
+
+$C(q)$ is the probability that a random target is covered after $q$ signatures. Security in
+bits is $-\log_2 C(q)$. The attacker can try many messages (each costs a hash), so to have 128-bit
+security you need the probability per attempt to be below $2^{-128}$.
+
+\section*{P8. Grinding (the ``retry rule'')}
+\addcontentsline{toc}{section}{P8. Grinding}
+
+A trick from SPHINCS+C/FORS+C \cite{HKRY23}: the signer hashes the message with a counter
+$1, 2, 3, \dots$ and accepts only when some 32-bit field of the hash is below a threshold, i.e.\
+with probability $\tau$. The signer pays $1/\tau$ hash calls on average. A forger's message
+must pass the same test, so each forgery attempt now succeeds with probability $\tau \cdot C$:
+security goes up by $\log_2(1/\tau)$ bits. Signer work buys signature bytes. In the paper,
+$\tau \approx 2^{-15.4}$, about 43,000 tries, buys 15.4 bits.
+
+The same trick applied to WOTS (\textbf{WOTS+C}) replaces the checksum chains: grind until the
+message digits sum to a target value, and optionally until some digits are zero so their chains
+can be omitted. You will see ``two zero chains and target sum 225'' in Section 6.
+
+\section*{P9. The context: SHRINCS, Bitcoin, and the competition}
+\addcontentsline{toc}{section}{P9. Context: SHRINCS and the competitors}
+
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{SHRINCS} is a draft Bitcoin Improvement Proposal for a hash-based signature. It has
+a stateful path and a \emph{stateless} fallback path; the paper only concerns the stateless path,
+which uses standard SLH-DSA parts (WOTS hypertree + FORS) tuned for a budget of $2^{40}$
+signatures per key. That budget, $2^{40} \approx 10^{12}$, is enormous for one Bitcoin key; it
+is a safety bound, not an expected usage.
+\item \textbf{The 2025--26 FTS race.} A string of papers shrink the FTS below FORS: forced pruning
+\cite{AK25}, bucket thinning \cite{RZY26}, chains on leaves \cite{WLCHY26}, and
+\textbf{BGS-CC} \cite{RY26} (``guarded sharing''), which is the current best and the paper's
+baseline.
+\item \textbf{Cost model.} Signature size matters most on-chain; verification cost matters because
+every node verifies every signature; signing cost matters less but must stay bounded. Costs are
+counted in SHA-256 compression-function calls.
+\end{itemize}
+
+\section*{P10. The ring, in one paragraph, before you read it}
+\addcontentsline{toc}{section}{P10. The ring in one paragraph}
+
+Take FORS's ``several independent trees'' and BGS-CC's ``layers of small trees with shared
+roots'' and replace them with a lattice: $D+1$ rows (layers) of $m$ nodes, each row arranged in a
+circle (indices mod $m$). Each node is the hash of two nodes in the row below: the one directly
+beneath, and the one $X_i$ positions around the circle. A signature is a walk from the top row to
+the bottom row, choosing at each row ``straight down'' or ``jump by $X_i$''. The verifier
+recomputes the walk, so the signature only has to supply the \emph{other} child at each step
+(the sibling), and each sibling is given as a point on a short hash chain at a chosen depth, so
+that both the left/right choices and the depths encode the message. The top row is hashed into a
+Merkle root, which is the bottom key's public value.
+
+The rest of the paper defines this precisely, prices it, picks the offsets $X_i$ carefully, and
+estimates how fast its security decays with reuse.
+
+\newpage
+%======================================================================
+\part*{Part II --- The paper, annotated}
+\addcontentsline{toc}{part}{Part II --- The paper, annotated}

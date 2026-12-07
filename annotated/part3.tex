@@ -1,0 +1,170 @@
+%======================================================================
+\newpage
+\part*{Part III --- Reference material}
+\addcontentsline{toc}{part}{Part III --- Reference material}
+
+\section*{R1. Notation cheat sheet}
+\addcontentsline{toc}{section}{R1. Notation cheat sheet}
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lY@{}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$Q$ & total signatures the key may ever make: $2^{40}$ \\
+$h$, $d$ & hypertree total height and number of layers; $2^h$ bottom keys \\
+$N$, $q$ & signatures landing on one bottom key: $N \sim \Bin(Q, 2^{-h}) \approx$ Poisson($Q/2^h$) \\
+$C(q)$ & probability a random target is covered after $q$ signatures on its key \\
+$\tau$ & retry acceptance probability; grinding adds $\log_2(1/\tau)$ bits, costs $1/\tau$ calls \\
+$\rho$ & $\tau\,\E[C(N)]$, success probability of one forgery attempt; must be $\le 2^{-128}$ \\
+$n$ & hash size, 16 bytes \\
+$m$ & ring width (nodes per layer), a prime with 2 as a primitive root \\
+$D$ & number of layer steps; layers $0..D$ (top to bottom) \\
+$X_i$ & offset from layer $i$ to $i+1$: $2^{-i} \bmod m$ (``halving'') \\
+$v_{i,j}$ & raw value of node $j$ in layer $i$ \\
+$\ch_t(v)$ & $v$ hashed $t$ times; $\ch_c(v)$ is the chain end fed to both parents \\
+$a_{j,t}$ & bottom secret chain: $a_{j,0} = F_K(j)$, \ldots, $a_{j,c}$; $v_{D,j} = H_0(a_{j,c})$ \\
+$H_0$, $H_1$ & chain hash, two-input node hash (both domain-separated by address) \\
+$c$ & chain length; depths range $0..c$ \\
+$e_i$ & depth at layer $i$: steps \emph{remaining} to the chain end; larger = more revealed \\
+$g$, $E$ & block size and block sum: every $g$ consecutive depths sum to $E$ \\
+$\cL$ & set of allowed depth blocks (fixed-sum codewords); $|\cL| = 1190$ in the 1\x\ design \\
+$k$ & top Merkle tree height $\lceil\log_2 m\rceil$ \\
+$P$ & bottom key's public value (top-tree root) \\
+$j_0$, $b_i$, $n_i$ & start node, branch bits, route: $n_{i+1} = n_i + b_i X_i$ \\
+$s_i$ & sibling at layer $i$: the child of $n_i$ not taken (it lives in layer $i+1$) \\
+$\theta$ & fraction of nodes per layer with a known chain point (count's fixed point) \\
+$L$, $J$ & (Section 4) collision-free and neighbour-free depths of an offset schedule \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section*{R2. Glossary}
+\addcontentsline{toc}{section}{R2. Glossary}
+
+\begin{description}[leftmargin=1em,style=nextline,itemsep=2pt]\small
+\item[Antichain] A set of vectors none of which is $\le$ another in every coordinate. Fixed-sum
+codewords form one, so one signature never yields another codeword.
+\item[Authentication path] The siblings needed to hash a leaf up to a Merkle root.
+\item[BGS-CC] ``Guarded sharing'' few-time signature \cite{RY26}: layers of small Merkle trees with
+shared roots and per-leaf guard secrets. The baseline.
+\item[Bottom key] One few-time-signature instance at a leaf of the hypertree.
+\item[Butterfly graph] A layered network where node $j$ connects to $j$ and $j + 2^{i}$ (or
+similar). The ring is one wrapped modulo a prime.
+\item[Coverage, covered] A target is covered if every value it needs is computable forwards from
+values earlier signatures disclosed.
+\item[Depth] How many hash steps remain from a revealed chain point to the chain end.
+\item[Domain separation] Giving every hash call a unique tag (address) so values cannot be
+transplanted between roles or positions.
+\item[Few-time signature (FTS)] A signature that stays secure for a few uses, degrading gracefully.
+\item[FORS] SPHINCS+'s few-time signature: $k$ Merkle trees, one revealed leaf per tree.
+\item[Forward-computation model] Security model in which the attacker can only compute hashes of
+values he knows: no inversion, no collisions.
+\item[Grinding / retry rule] Signer retries a counter until the hash passes a test; buys security
+bits with signing work.
+\item[Hypertree] Stack of Merkle trees whose leaves are WOTS keys signing the tree below.
+\item[Neighbour] (Section 4) A signature one offset $\pm X_i$ from the route; it sits on the
+sibling's other parent.
+\item[PRF] Pseudorandom function; derives all secrets from one seed.
+\item[Primitive root] $g$ is a primitive root mod prime $m$ if its powers hit every nonzero
+residue.
+\item[Reduction] A proof that breaking the scheme implies breaking a property of the hash.
+\item[Route] The path a signature takes down the ring stack.
+\item[SHRINCS] Draft Bitcoin proposal for hash-based signatures; its stateless path is the
+reference.
+\item[Sibling] The other child at a step of a path: what the verifier cannot compute and must be
+given.
+\item[SLH-DSA] NIST FIPS 205, the standardized SPHINCS+.
+\item[Stateless] Needs no memory of past signatures; leaves are chosen by hashing the message.
+\item[Target] The full specification (start node, route bits, depths) a valid signature for a
+given message must satisfy.
+\item[TCR] Target-collision resistance; weaker assumption than collision resistance.
+\item[Transfer matrix] A matrix of block-to-block transition probabilities; multiplying it out
+sums over every history of how many signatures are on the route.
+\item[WOTS, WOTS+C] Winternitz one-time signature; the ``+C'' variant grinds to a fixed digit
+sum instead of using checksum chains.
+\end{description}
+
+\section*{R3. Every quoted number, recomputed}
+\addcontentsline{toc}{section}{R3. Every quoted number, recomputed}
+
+The annotator recomputed these from the paper's formulas (Python, independent of the
+repository's scripts except where noted). Coverage figures (113.6 bits etc.) come from the
+repository's count and were not recomputed here.
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}Yrrc@{}}
+\toprule
+Quantity & Paper & Recomputed & \\
+\midrule
+$|\cL|$ for $c = 6, g = 5, E = 12$ & 1,190 & 1,190 & \checkmark \\
+First-use bits, 1\x\ ring & 145.9 & 145.94 & \checkmark \\
+Bottom-key size, 1\x\ ($k = 10$) & 884 B & 884 B & \checkmark \\
+Build calls, 1\x\ ring (eq.\ 8) & -- & 323,022 & \\
+Verify calls, 1\x\ ring (eq.\ 9) & -- & 429 & \\
+Grinding: $129 - 113.6$ & 15.4 bits & 15.4 bits & \checkmark \\
+$2^{15.4}$ tries & $\approx$ 43,000 & 43,238 & \checkmark \\
+$|\cL|$ for $c = 4, g = 5, E = 8$ & -- & 320 & \\
+First-use bits, 8\x\ ring & 132.9 & 132.90 & \checkmark \\
+Bottom-key size, 8\x\ ($k = 14$) & 948 B & 948 B & \checkmark \\
+Build calls, 8\x\ ring & $\approx$ 3.7 M & 3,718,486 & \checkmark \\
+Grinding: $129 - 109.6$ & 19.4 bits & 19.4 bits & \checkmark \\
+FORS size, 10 trees height 13 & 2,240 B & $140 \times 16$ & \checkmark \\
+Mean signatures per key, $h = 45 / 37 / 33$ & $1/32$, 8, 128 & $2^{40-h}$ & \checkmark \\
+Ord.\ of 2 mod 509, 1019, 2029, 16381 & $m - 1$ & 508, 1018, 2028, 16380 & \checkmark \\
+$\pm 1/2 \bmod 2029$ & 1014, 1015 & $2^{-1} = 1015$ & \checkmark \\
+Full signature from parts & 3,429 B & 3,428 B & $+1$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section*{R4. Self-test: questions to check your understanding}
+\addcontentsline{toc}{section}{R4. Self-test}
+
+Try each before reading the answer.
+
+\begin{enumerate}[leftmargin=1.5em]
+\item \textbf{Why does a larger depth leak more?}\\
+\emph{Answer:} depth $e$ reveals $z_{c-e}$, from which every $z_{c-e'}$ with $e' < e$ follows by
+hashing forward.
+\item \textbf{A signature on the target's route takes the other step at layer $i$. Why does that
+make layer $i$ free for the attacker?}\\
+\emph{Answer:} it lands on the sibling $s_i$, so its verifier computed $s_i$'s raw value; the whole
+chain of $s_i$ follows.
+\item \textbf{Why does one on-route signature that follows the target for an entire block almost
+never cover that block?}\\
+\emph{Answer:} it reveals each sibling at its own depth; to cover, its depths must all be
+$\ge$ the target's, which for equal sums forces identical codewords: probability $1/|\cL|$.
+\item \textbf{Why is BGS-CC forced to use guards but the ring is not?}\\
+\emph{Answer:} both share values between parents. BGS-CC prevents reuse with secrets; the ring
+allows reuse and accounts for it in the coverage count.
+\item \textbf{Why is doubling bad but halving good, when they use the same set of offsets?}\\
+\emph{Answer:} order. With doubling, a neighbour at distance $X_i$ that steps while the route does
+not is at $2X_i = X_{i+1}$, a neighbour again; with one chain per node it can leak consecutive
+siblings. With halving that distance never equals $X_{i+1} = X_i/2$.
+\item \textbf{Why does the average security (113.6) fall below the security at the mean $q = 8$
+(117.1)?}\\
+\emph{Answer:} $C(q)$ grows steeply with $q$, so keys in the Poisson tail with many signatures
+dominate $\E[C(N)]$.
+\item \textbf{Why can't the full-size security be checked by simulation?}\\
+\emph{Answer:} the average is carried by histories with probability around $2^{-100}$; plain
+sampling never sees them, and importance sampling did not converge.
+\item \textbf{What does the paper say is the biggest remaining source of bytes?}\\
+\emph{Answer:} the WOTS hypertree: 2,544 of 3,429 bytes in the 1\x\ design.
+\end{enumerate}
+
+\section*{R5. Where to go next}
+\addcontentsline{toc}{section}{R5. Where to go next}
+
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Run the code.} \texttt{python3 ring.py} runs the brute-force self-test;
+\texttt{ring\_exact.py} prints security vs.\ $q$ for a small configuration. Reading
+\texttt{Ring.covered()} in \texttt{ring.py} is the most precise definition of ``covered'' there is:
+it computes the set of known nodes bottom-up, then counts covered targets by dynamic programming.
+\item \textbf{Read the baseline.} BGS-CC \cite{RY26} for the scheme being improved upon, and
+\cite{ZCY23} for fixed-sum encodings.
+\item \textbf{For the theory of DAG signatures}, Bleichenbacher--Maurer \cite{BM96} and the
+reduction of Hevia--Micciancio \cite{HM02}.
+\item \textbf{For the deployment context}, the SHRINCS draft and Blockstream's SPHINCS-Parameters
+repository \cite{SHRINCS,SP-REPO}.
+\end{itemize}

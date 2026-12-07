@@ -1,3 +1,9 @@
+> Human note:  I wasn't smart enough to really comprehend Bram's paper, so I made a For Dummies version for my own education.  Cause I'm the dummy.  Anyway here it is in case you wanna join my dummy party.
+
+**The annotated "For Dummies" edition: [annotated/ring-fts-annotated.pdf](annotated/ring-fts-annotated.pdf)** (43 pages: a primer on hash-based signatures, then the full paper with paragraph-by-paragraph annotations, worked examples and recomputed numbers; LaTeX source in [annotated/](annotated/), build with `latexmk -pdf main.tex`).
+
+---
+
 # Layered-ring few-time signature
 
 Analysis code and parameter searches for the paper *A Layered-Ring Few-Time Signature for

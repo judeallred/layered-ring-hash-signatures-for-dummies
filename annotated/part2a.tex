@@ -1,0 +1,450 @@
+%======================================================================
+\section*{Title and abstract}
+\addcontentsline{toc}{section}{Title and abstract}
+
+\begin{orig}
+\begin{center}
+{\large\bfseries A Layered-Ring Few-Time Signature for Stateless Hash-Based Signatures}\\[0.3em]
+Bram Cohen, Chia Network, \texttt{bram@chia.net} --- December 6, 2026
+\end{center}
+\end{orig}
+
+\begin{ann}{Decoding the title}
+\textbf{Few-Time Signature}: the bottom component of a stateless scheme (Primer P6).
+\textbf{Stateless Hash-Based Signatures}: SPHINCS-family schemes (P5). \textbf{Layered-Ring}: the
+new shape: a stack (\emph{layers}) of circular arrays (\emph{rings}) of hash nodes. The paper is
+labelled a ``note'' in its own text: it proposes a design and supports it with numerical
+analysis, not with a security proof.
+\end{ann}
+
+\begin{orig}[(abstract, ¶1)]
+The few-time signature at the bottom of a SPHINCS-style stateless signature can be built as a
+stack of identical rings of hash nodes. Each node hashes two nodes of the ring below it: the
+one directly beneath and the one at a fixed offset, and the offset halves from one layer to the
+next. A signature follows one route down the stack and reveals one sibling per layer, each at a
+chosen point on a short hash chain. Depths in consecutive layers obey a fixed-sum rule, as in
+BGS-CC~\cite{RY26}.
+\end{orig}
+
+\begin{ann}{Sentence by sentence}
+\textbf{``The few-time signature at the bottom \ldots\ can be built as a stack of identical rings
+of hash nodes.''} The thing being redesigned is only the red box in the Primer's hypertree
+picture. Everything above it (the WOTS hypertree) is standard. ``Identical'' means each layer has
+the same number $m$ of nodes and the same wiring pattern up to a renumbering (made precise in
+Section 3.1's annotation).
+
+\textbf{``Each node hashes two nodes of the ring below it: the one directly beneath and the one at a
+fixed offset.''} If you number the nodes of a ring $0,1,\dots,m-1$ and wrap around (arithmetic mod
+$m$), node $j$ in layer $i$ is computed from nodes $j$ and $j+X_i$ in layer $i+1$. So every node
+has \emph{two children} (below it) and, by symmetry, \emph{two parents} (above it): node $j$ in
+layer $i+1$ feeds node $j$ and node $j - X_i$ in layer $i$. That ``two parents'' property is what
+distinguishes it from a tree, where every node has one parent.
+
+\textbf{``the offset halves from one layer to the next.''} $X_0 = 1$, $X_1 = 1/2$, $X_2 = 1/4$,
+\ldots, where ``$1/2$'' means the modular inverse of 2 mod $m$ (the number which, multiplied by
+2, gives 1 mod $m$). Section 4 is devoted to why halving rather than doubling.
+
+\textbf{``A signature follows one route down the stack and reveals one sibling per layer.''} At each
+layer the message picks one of the two children (one bit). The verifier will recompute the node
+on the route, so it needs the \emph{other} child: the sibling. Exactly as in a Merkle
+authentication path.
+
+\textbf{``each at a chosen point on a short hash chain.''} Each sibling is not revealed raw; it is
+the end of a short hash chain, and the signature reveals some intermediate point of that chain.
+How far from the end (the \emph{depth}) is also chosen by the message, so each sibling encodes
+some extra bits beyond the left/right choice. (Primer P3.)
+
+\textbf{``Depths in consecutive layers obey a fixed-sum rule, as in BGS-CC.''} Groups of consecutive
+layers must have depths summing to a constant, which blocks the ``lower a depth for free'' attack
+from a single signature (Primer P3, the fixed-sum fix).
+\end{ann}
+
+\begin{orig}[(abstract, ¶2)]
+The structure has no trees inside it and needs no per-leaf guard secrets. Its width is a free
+parameter, its build cost is linear in that width, and every sibling is exposed by other
+signatures at the same low rate.
+\end{orig}
+
+\begin{ann}{The three claimed advantages}
+These are each contrasts with BGS-CC, which you will meet in Section 2.
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{No trees, no guards.} BGS-CC uses small Merkle trees and an extra secret per leaf
+(the ``guard'') to stop an attacker from splicing known values into the wrong place. The ring
+needs neither.
+\item \textbf{Free width, linear build cost.} In BGS-CC the number of trees per layer equals the
+number of leaves per tree, so the work grows as the square of tree size. In the ring, $m$ can be
+any suitable prime, and building costs a constant times $m$ per layer.
+\item \textbf{Uniform exposure.} ``Exposed'' means: some other signature revealed it. In a tree,
+some siblings are exposed by many other signatures (those near the root) and some by very few;
+an attacker's job is limited by the \emph{hardest} sibling, so the easy ones are wasted bytes.
+In the ring every sibling is equally hard to obtain. Uniformity tends to be efficient: no part
+of the signature is pulling less weight than others.
+\end{enumerate}
+\end{ann}
+
+\begin{orig}[(abstract, ¶3)]
+We compare it with BGS-CC under one cost model, one search over the surrounding hypertree, and
+the same constraints: 128 bits after $2^{40}$ signatures, with signing and verification no more
+expensive than the stateless path of the SHRINCS draft. The ring gives a 3,429-byte signature,
+BGS-CC gives 3,605 bytes, and the draft is 5,777 bytes. At eight times the draft's signing cost
+the ring gives 2,561 bytes with three Winternitz layers. Both designs are reasonably optimized,
+not optimal.
+\end{orig}
+
+\begin{ann}{The headline numbers, unpacked}
+\textbf{The fairness setup.} To compare two FTS designs you cannot just compare FTS sizes: a
+stronger FTS allows a smaller hypertree (Primer P6). So the author searches over \emph{both} the
+FTS parameters and the hypertree parameters for each design, with the same cost model and the
+same three constraints:
+\begin{itemize}[leftmargin=1.2em]
+\item security $\ge$ 128 bits even after the key has made $2^{40}$ signatures;
+\item signing cost $\le$ the draft's (or $\le 8\times$ the draft's in the second scenario);
+\item verification cost $\le$ the draft's.
+\end{itemize}
+
+\textbf{The results.} Total stateless signature, hypertree included: draft 5,777\,B; BGS-CC
+3,605\,B ($-38\%$); ring 3,429\,B ($-41\%$, and 176\,B or about 5\% less than BGS-CC). With eight
+times the signing budget the ring reaches 2,561\,B, because the extra signing time lets the
+hypertree drop to three layers (one fewer WOTS signature).
+
+\textbf{``reasonably optimized, not optimal.''} The numbers are the best found in a finite grid
+search, so either design might improve with a wider search. The improvement of the ring over
+BGS-CC (about 5\%) is real but modest; the interesting claims are structural (simpler, no guards,
+free width, uniform exposure), plus that it scales better to heavy reuse.
+\end{ann}
+
+%======================================================================
+\section{Introduction}
+
+\begin{orig}[(§1, ¶1)]
+In a SPHINCS-style signature the message hash selects one of $2^h$ bottom keys under a
+hypertree of Winternitz-linked Merkle trees, and a few-time signature under that key signs the
+message. The SHRINCS draft for Bitcoin~\cite{SHRINCS} uses standard SLH-DSA components for its
+stateless path, with parameters chosen for a budget of $2^{40}$ signatures. Its stateless
+signature is 5,777 bytes, of which the FORS few-time signature is 2,240.
+\end{orig}
+
+\begin{ann}{What this paragraph establishes}
+\textbf{``the message hash selects one of $2^h$ bottom keys''}: statelessness (Primer P5). The
+leaf index is derived from the message, so there is nothing to remember.
+
+\textbf{``a hypertree of Winternitz-linked Merkle trees''}: layers of Merkle trees whose leaves are
+WOTS keys, each signing the root of a tree below.
+
+\textbf{``a few-time signature under that key signs the message''}: the bottom key does not sign a
+tree root; it signs the actual message digest.
+
+\textbf{``SLH-DSA''} is the NIST-standardized name (FIPS 205) of SPHINCS+.
+
+\textbf{``5,777 bytes, of which \ldots\ FORS \ldots\ is 2,240''}: FORS is 39\% of the signature.
+That is the target being attacked. The remaining 3,537\,B is the hypertree ($h = 45$ in 5 layers) plus the randomizer and counters.
+\end{ann}
+
+\begin{orig}[(§1, ¶2)]
+A series of recent few-time signatures is much smaller than FORS: forced
+pruning~\cite{AK25}, bucket thinning~\cite{RZY26}, hash chains on leaves~\cite{WLCHY26}, and
+guarded sharing~\cite{RY26}. The last of these, BGS-CC, routes a signature through layers of
+small Merkle trees whose roots are shared between many leaves of the layer above. Every value it
+reveals sits on a short hash chain, and the chain positions carry most of the message.
+\end{orig}
+
+\begin{ann}{The competitors in one line each}
+These are the annotator's rough characterizations, only enough to locate the ring among them; the cited papers are the authority:
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Forced pruning} \cite{AK25}: restrict (by grinding) which messages are signable so
+that the FORS-like structure can drop some values.
+\item \textbf{Bucket thinning} \cite{RZY26}: a related restriction on how the message maps to
+leaves, again to shorten the signature.
+\item \textbf{Hash chains on leaves} \cite{WLCHY26}: put a Winternitz-style chain on each FORS
+leaf, so the depth carries extra message bits.
+\item \textbf{Guarded sharing (BGS-CC)} \cite{RY26}: chain several layers of small trees together
+so that the root of a tree in one layer is a leaf input to the layer above. Values are shared,
+so the signature reveals fewer of them.
+\end{itemize}
+
+\textbf{``the chain positions carry most of the message''}: in BGS-CC (and in the ring), the
+left/right tree path choices carry relatively few bits; most of the 128-plus bits of message
+are encoded in \emph{which depth} is revealed on each chain. Keep this in mind for the ring:
+per layer, 1 bit comes from the route, about 2 bits from the depth.
+\end{ann}
+
+\begin{orig}[(§1, ¶3)]
+Two features of BGS-CC motivate this note.
+\begin{itemize}
+\item \textbf{Uneven exposure.} Inside a small tree, the sibling nearest the root is computable
+  from any other signature that passes through the other half of that tree. The sibling nearest
+  the leaf is exposed only by a signature at the neighbouring leaf.
+\item \textbf{Width tied to fan-out.} A layer has exactly as many trees as a tree has leaves, so
+  the build cost of a layer grows with the square of the tree size.
+\end{itemize}
+\end{orig}
+
+\begin{ann}{Uneven exposure, explained with a picture}
+Take one small tree with 8 leaves and suppose the target signature goes through leaf 0. Its
+authentication path has three siblings: leaf 1 (level 0), the hash of leaves 2--3 (level 1), and
+the hash of leaves 4--7 (level 2).
+
+\begin{center}
+\begin{tikzpicture}[level distance=0.9cm,
+  level 1/.style={sibling distance=4cm},level 2/.style={sibling distance=2cm},level 3/.style={sibling distance=1cm},
+  every node/.style={circle,draw,inner sep=0pt,minimum size=4.5mm,font=\tiny}]
+\node {root}
+  child {node {}
+    child {node[fill=blue!15] {}
+      child {node[fill=red!20] {0}}
+      child {node[fill=blue!35] {1}}}
+    child {node[fill=blue!35] {2-3}
+      child {node {2}} child {node {3}}}}
+  child {node[fill=blue!35] {4-7}
+    child {node {}
+      child {node {4}} child {node {5}}}
+    child {node {}
+      child {node {6}} child {node {7}}}};
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}[leftmargin=1.2em]
+\item The level-2 sibling (leaves 4--7) is on the path of \emph{any} signature that went through
+leaves 4, 5, 6 or 7: half of all signatures in this tree. It is ``cheap'' for an attacker.
+\item The level-0 sibling (leaf 1) is only computable if some signature used leaf 1 itself: one
+eighth as likely.
+\end{itemize}
+Every revealed value costs the same 16 bytes, but some protect much more than others. A design
+in which every revealed value is equally hard to obtain wastes less. The ring aims at that.
+
+\textbf{Width tied to fan-out.} In BGS-CC each layer has $t$ trees (after the first) and each tree
+has $t$ leaves; each leaf points to a tree in the next layer, so the structure is ``square'': $t$
+trees $\times$ $t$ leaves $= t^2$ leaves per layer. Doubling the tree size quadruples the layer's
+build cost. The designer cannot choose width and fan-out independently.
+\end{ann}
+
+\begin{orig}[(§1, ¶4)]
+The ring construction removes the trees. Every layer is a ring of $m$ nodes with fan-in two, the
+layers are identical up to relabelling, and the width $m$ is chosen freely. A sibling is a single
+node of a ring and is exposed only when another signature passes through exactly that node.
+\end{orig}
+
+\begin{ann}{The answer to each complaint}
+\textbf{``fan-in two''}: each node is the hash of exactly two inputs. \textbf{``identical up to
+relabelling''}: the wiring between layer $i$ and $i+1$ is ``$j$ connects to $j$ and $j+X_i$''. If
+you renumber layer $i+1$'s nodes by multiplying by $X_i^{-1}$, it becomes ``$j$ connects to $j$
+and $j+1$''. So every layer-to-layer connection is the same pattern, viewed through a different
+numbering. \textbf{``width chosen freely''}: $m$ is decoupled from the fan-in (always two).
+
+\textbf{``exposed only when another signature passes through exactly that node''} (roughly; Section
+5 refines it: also when a signature passes the sibling's \emph{other parent} and reveals the
+sibling, or when both of the sibling's children are known). The key point: each sibling is a
+\emph{single} node, never a summary of half a tree, so every sibling is equally rare to hit.
+\end{ann}
+
+\begin{orig}[(§1, Results)]
+\paragraph{Results.} All sizes are for 128 bits after $2^{40}$ signatures, with verification no
+more expensive than the SHRINCS draft's.
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Signing cost, relative to the draft & SHRINCS draft & BGS-CC & Ring \\
+\midrule
+1\x & 5,777~B & 3,605~B & 3,429~B \\
+8\x &         & 2,673~B & 2,561~B \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{orig}
+
+\begin{ann}{Reading the results table}
+Rows are signing budgets: ``1\x'' means you may spend as much computation to sign as the draft
+does (about 1.7 million SHA-256 compressions); ``8\x'' allows eight times as much. Columns are
+designs, and entries are the \emph{complete} stateless signature size in bytes (hypertree +
+FTS). The draft has no 8\x\ entry because it is a fixed parameter set. At 8\x, the ring beats
+BGS-CC by 112\,B (4\%), and is 44\% smaller than the draft.
+\end{ann}
+
+\begin{orig}[(§1, What is not claimed)]
+\paragraph{What is not claimed.} The parameter sets are the best found in limited grids. The
+BGS-CC sets are taken from a published search that its authors describe as not converged. The
+ring's security figures rest on an approximate count that we validate only on small instances
+(Section~\ref{sec:coverage}), and neither scheme has a reduction from the forward-computation
+model to concrete hash-function properties.
+\end{orig}
+
+\begin{ann}{The honesty paragraph --- read this carefully}
+Three disclaimers, each important:
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Grids, not optima.} Both numbers could move with a bigger search.
+\item \textbf{The BGS-CC side is someone else's search.} The author did not tune BGS-CC himself; he
+used 121,410 parameter sets stored by Blockstream Research, whose own documentation says that
+search had not converged. So BGS-CC may be underrepresented.
+\item \textbf{The ring's security number is an estimate.} For BGS-CC there is an exact formula for
+$C(q)$. For the ring there is not; the author built an approximate calculation (Section 5),
+checked it against brute-force simulation on small rings, and trusts it at full size without
+being able to check it there.
+\end{enumerate}
+\textbf{``no reduction from the forward-computation model to concrete hash-function
+properties''}: the coverage analysis assumes attackers only hash forward. A full security proof
+would show that any attacker who does better must be breaking a concrete property of SHA-256
+(e.g.\ finding a second preimage). Neither scheme has such a proof yet. This is standard for
+this line of work but worth noting: the numbers are ``security in a model''.
+\end{ann}
+
+\begin{orig}[(§1, Code)]
+\paragraph{Code.} The analysis code, the parameter searches and the saved outputs behind every
+number in this note are at
+\url{https://github.com/bramcohen/layered-ring-hash-signatures}.
+\end{orig}
+
+\begin{ann}{Map of the repository}
+The repository is analysis code, not an implementation of the signature. The important files:
+\texttt{ring.py} (the construction, plus an \emph{exact} count of forgeable targets for a given
+set of signatures, checked by brute force), \texttt{ring\_exact.py} (the approximate
+layer-by-layer count of Section 5), \texttt{ring\_mc.py} (random sampling), \texttt{mult.py} (the
+offset experiments of Section 4), \texttt{ring\_opt.py} (the parameter search of Section 6),
+\texttt{final\_nums.py} (recomputes all quoted figures). The README maps every table in the paper
+to a script and an output file in \texttt{results/}.
+\end{ann}
+
+%======================================================================
+\section{Background}
+
+\begin{orig}[(§2, Stateless framework)]
+\paragraph{Stateless framework.} A hypertree of total height $h$ in $d$ layers authenticates
+$2^h$ bottom keys. Each layer is a Merkle tree of Winternitz one-time keys, and each one-time key
+signs the root of the tree below it. The hash of the message, a randomizer and a counter gives
+the address of a bottom key and the encoding to be signed under it. With $Q$ signatures in total,
+the number that land on a given bottom key is $\Bin(Q, 2^{-h})$.
+\end{orig}
+
+\begin{ann}{Line by line}
+\textbf{``total height $h$ in $d$ layers''}: e.g.\ $h = 45$, $d = 5$: five layers of height 9. Each
+layer is a Merkle tree with $2^9 = 512$ WOTS leaves; going down five layers addresses
+$512^5 = 2^{45}$ bottom keys.
+
+\textbf{``The hash of the message, a randomizer and a counter''}: the signer picks a random value
+$R$ (included in the signature) and a counter (for grinding, Primer P8), and computes
+$\mathrm{Hash}(R, \text{counter}, \text{message})$. Different bits of that output are then used
+as (a) the bottom-key address, (b) the encoding the FTS signs, and (c) the retry field.
+
+\textbf{``$\Bin(Q, 2^{-h})$''}: each of $Q$ signatures independently lands on our key with
+probability $2^{-h}$. Since $Q$ is huge and $2^{-h}$ tiny, this is essentially a Poisson
+distribution with mean $\lambda = Q/2^h$. Section 5 uses that approximation explicitly
+(``the Poisson law of $q$'').
+\end{ann}
+
+\begin{orig}[(§2, Coverage)]
+\paragraph{Coverage.} We use the forward-computation model
+of~\cite{AK25,RZY26,WLCHY26,RY26}. A target encoding is \emph{covered} by a history of earlier
+signatures when every value it must open can be computed from the values those signatures
+disclosed, using only the scheme's public hash operations in the forward direction. Let $C(q)$ be
+the probability that a uniformly random target is covered by $q$ independent signatures under
+the same bottom key. With an acceptance probability $\tau$ for the encoder's retry rule, the
+quantity to bound is
+\begin{equation}
+\rho \;=\; \tau \cdot \E\left[ C(N) \right], \qquad N \sim \Bin(Q,\, 2^{-h}),
+\end{equation}
+and the target is $\rho \le 2^{-128}$ at $Q = 2^{40}$.
+\end{orig}
+
+\begin{ann}{Equation (1) dissected}
+This is the single most important definition in the paper. Read it as: \emph{the probability that
+one forgery attempt succeeds.}
+
+\textbf{The attacker's experiment.} $Q = 2^{40}$ honest signatures have been published. The attacker
+picks a fresh message and computes its hash. That hash (i) passes the retry test with probability
+$\tau$, (ii) lands on some bottom key, which has been used $N$ times, $N \sim \Bin(Q, 2^{-h})$;
+(iii) specifies a uniformly random target in that key. The attempt succeeds if all three
+work out:
+\[
+\Pr[\text{success}] \;=\; \underbrace{\tau}_{\text{passes retry}} \;\cdot\;
+\underbrace{\E[\,C(N)\,]}_{\text{covered, averaged over how used the key is}} .
+\]
+
+\textbf{Why the expectation matters, and why it is dominated by unlucky keys.} $C(q)$ grows very fast
+with $q$. So even though most keys have about the mean number of signatures, rare keys with
+many more contribute disproportionately to the average. You can see this in Section 6: at
+$q = 8$ (the mean) the ring has 117.1 bits, but averaged over the Poisson spread it has only
+113.6 bits. The average is pulled down by the keys with 15, 20, 25 signatures.
+
+\textbf{``$\rho \le 2^{-128}$''}: each attempt costs a hash, so an attacker making $2^{t}$ attempts
+succeeds with probability about $2^{t} \rho$. Requiring $\rho \le 2^{-128}$ gives ``128-bit
+security''.
+
+\textbf{``independent signatures''}: the $q$ signatures are on independent random messages, so
+their targets are independent uniform random targets. The attacker cannot choose which messages
+were signed (no adaptive chosen-message analysis here; the message hash randomizes anyway).
+\end{ann}
+
+\begin{orig}[(§2, Chain-depth encoding)]
+\paragraph{Chain-depth encoding.} A disclosed value $v$ can be replaced by a hash chain
+$v = z_0, z_1, \dots, z_c$ whose end $z_c$ enters the structure. The signature reveals $z_{c-e}$
+for a depth $e$ between $0$ and $c$, and the verifier applies the remaining $e$ steps. A value
+revealed at depth $e$ yields every smaller depth, so depths are constrained to a fixed sum over a
+group of positions~\cite{ZCY23}: two different depth vectors with the same sum are never
+comparable in every coordinate.
+\end{orig}
+
+\begin{ann}{The convention for ``depth'' (easy to get backwards)}
+This is exactly Primer P3. Note the direction carefully, because it is the reverse of some
+Winternitz write-ups:
+\begin{itemize}[leftmargin=1.2em]
+\item depth $e = 0$: reveal $z_c$, the chain end itself (verifier does no work; the weakest
+reveal, since it gives away nothing extra);
+\item depth $e = c$: reveal $z_0 = v$, the chain's start (verifier hashes $c$ times; the strongest
+reveal, since every other depth is computable from it).
+\end{itemize}
+So \textbf{bigger depth = more information leaked}. ``A value revealed at depth $e$ yields every
+smaller depth'': from $z_{c-e}$ you can hash to $z_{c-e+1}$, which is depth $e-1$, and so on.
+
+\textbf{``whose end $z_c$ enters the structure''}: the chain end, not $v$, is what gets hashed into
+the next node up. This is what makes the chain part of the structure rather than an add-on.
+
+\textbf{``two different depth vectors with the same sum are never comparable in every coordinate''}:
+the antichain argument from Primer P3: if $e' \le e$ everywhere and $\sum e' = \sum e$, then
+$e' = e$.
+\end{ann}
+
+\begin{orig}[(§2, Retry rule)]
+\paragraph{Retry rule.} Following FORS+C~\cite{HKRY23} and its threshold form in~\cite{RY26},
+the signer retries a counter until a 32-bit field of the hash falls below a threshold. A forger's
+attempt must pass the same test, so the rule multiplies $\rho$ by $\tau$ at a cost of $1/\tau$
+expected hash calls for the signer.
+\end{orig}
+
+\begin{ann}{Grinding as a currency exchange}
+See Primer P8. ``Threshold form'': rather than requiring e.g.\ 16 zero bits (so that
+$\tau$ is a power of two), require the 32-bit field to be below an arbitrary threshold $T$, so
+$\tau = T / 2^{32}$ can be any real number. This lets the parameter search dial in exactly as
+many bits as are needed (``a real-valued retry threshold'' in Section 6), e.g.\ 15.4 bits rather
+than 15 or 16. Exchange rate: $b$ bits of security cost the signer $2^b$ hash calls on average.
+\end{ann}
+
+\begin{orig}[(§2, BGS-CC)]
+\paragraph{BGS-CC.} A bottom key is $r$ layers of Merkle trees with $t = 2^L$ leaves. Layer~0 has
+$2^u$ trees and every later layer has $t$. Leaf $x$ of any tree hashes a per-leaf secret, the
+\emph{guard}, together with the root of tree $x$ of the next layer. A signature picks one leaf
+per layer and reveals, for each, the guard and the $L$ siblings, all $L + 1$ on chains with one
+fixed sum per layer. The guard prevents a known shared root from being attached under a leaf
+that no signature opened.
+\end{orig}
+
+\begin{ann}{BGS-CC, the baseline, explained}
+\textbf{Structure.} $r$ layers. Each layer is a row of small Merkle trees, each with $t = 2^L$
+leaves (e.g.\ $L = 5$, 32 leaves). The key wiring rule: \emph{leaf $x$ of every tree} in layer
+$\ell$ is $H(\text{guard}, \text{root of tree } x \text{ in layer } \ell+1)$. So the root of tree
+$x$ in the next layer is \emph{shared}: it sits under leaf $x$ of \emph{every} tree in the layer
+above. That's why each later layer has exactly $t$ trees (one per leaf index), and why the width
+is tied to the fan-out.
+
+\textbf{A signature} picks one tree in layer 0, one leaf $x_0$ in it, then goes to tree $x_0$ in
+layer 1, picks leaf $x_1$, goes to tree $x_1$ in layer 2, and so on. Per layer it reveals $L$
+Merkle siblings plus the guard: $L+1$ values, each at a chosen chain depth, with a fixed sum.
+
+\textbf{Why guards.} Because roots are shared, once any signature has gone through tree $x$ in
+layer $\ell+1$, that root is known. Without a guard, an attacker could plug it under leaf $x$ of
+\emph{any} tree in layer $\ell$, even trees and leaves no signature touched, since the leaf would
+just be $H(\text{known root})$. The guard is a secret mixed into each leaf, revealed only when a
+signature actually uses that leaf, so knowing the shared root is not enough.
+
+\textbf{Contrast with the ring}, which you are about to see: no trees (each step is one hash of
+two nodes), no guards (sharing is handled by accounting for it in the security analysis rather
+than preventing it), and the width $m$ is free.
+\end{ann}
