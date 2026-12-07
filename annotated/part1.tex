@@ -7,6 +7,66 @@ community: people designing post-quantum hash-based signatures for Bitcoin in 20
 primer builds that context from the ground up. It is organized as a ladder: each rung uses only
 the ones below it.
 
+
+\section*{P0. Why now: the subtext of December 2026}
+\addcontentsline{toc}{section}{P0. Why now: the subtext of December 2026}
+
+\begin{caveat}{A dated, fast-moving section --- written December 6, 2026}
+Everything else in this document is about mathematics that will not change. This section is
+about news that may change by next week. It separates what is on the public record from what is
+rumor, and it should be reread against later reporting.
+\end{caveat}
+
+The paper is dated December 6, 2026. It does not mention current events, but it lands in the
+middle of them.
+
+\textbf{The slow, established reason: quantum computers.} Shor's algorithm breaks elliptic-curve
+signatures outright on a large enough quantum computer, while hashes only lose about half their
+bits to Grover. Through 2026 the estimates of how big that computer must be kept falling: in
+March 2026 Google Quantum AI estimated fewer than 500,000 physical qubits for 256-bit
+elliptic-curve keys, under its assumptions. Bitcoin developers responded: BIP-360 was merged into
+the BIP repository in February 2026, BIP-361 proposes a phased sunset of legacy signatures, and
+in late 2026 a group of Bitcoin developers made post-quantum signatures their top priority, with
+draft proposals promised by the end of January 2027. SHRINCS, the draft this paper measures
+itself against, is one of the candidate schemes.
+
+\textbf{The sudden, rumored reason: a classical break of 256-bit curves.} In the first days of
+December 2026:
+\begin{itemize}[leftmargin=1.2em]
+\item \emph{On the record.} The NSA told national security systems to ``immediately accelerate''
+their transition to post-quantum cryptography. Its advisory's list of algorithms to scrutinize
+includes elliptic curves other than P-384 and P-521, and EdDSA. Chrome announced it will stop
+trusting certificate authority keys on P-256, with a full-page warning from March 2027, and
+Mozilla said Firefox will favour P-384 over P-256.
+\item \emph{Interpretation.} Cryptographers such as Filippo Valsorda read the advisory as singling
+out the 256-bit curves (P-256 and Curve25519/Ed25519) by exclusion. Alfred Menezes, one of the best
+known elliptic-curve cryptographers, suggested it fits a new \emph{classical} attack on the
+elliptic-curve discrete logarithm problem, possibly found with AI help, costing on the order of
+$2^{85}$ operations for P-256 (``possible but barely'') and $2^{128}$ for P-384. That is a
+hypothesis built from reading the guidance, not a published attack.
+\item \emph{Rumor.} Bruce Schneier wrote that sources he considers reliable told him P-256 ``is
+broken''. Others, such as Nadim Kobeissi, pushed back that there is no public evidence. As of
+this writing nobody has publicly demonstrated a break.
+\end{itemize}
+
+\textbf{Why this matters for Bitcoin, precisely.} Bitcoin does not use P-256. Its signatures
+(ECDSA, and BIP-340 Schnorr since Taproot) use a different curve, secp256k1. A flaw specific to
+P-256 would say nothing about secp256k1. But if the rumored attack is \emph{generic}, working on any
+elliptic curve of about 256 bits, as Menezes' reading suggests, it would apply to secp256k1 too,
+since the curve's size is what matters. Nobody knows which, and that uncertainty is the subtext.
+
+\textbf{Why hash-based signatures in particular.} Lattice signatures (ML-DSA) are smaller, but
+they rest on newer mathematical assumptions. If the shock of 2026 is that a long-trusted
+number-theoretic assumption fell to a new classical idea, the most conservative fallback is a
+scheme whose only assumption is that the hash function (SHA-256) is one-way. That is SHRINCS,
+and that is why shaving bytes off hash-based signatures, the subject of this paper, suddenly
+matters. Note also: Chia, where the paper's author works, uses BLS signatures on another
+elliptic curve (BLS12-381), so the same question hangs over it.
+
+\textbf{Further reading} (as of December 6, 2026): Bitsight, ``No fire yet, but plenty of smoke
+around NIST's P-256 elliptic curve''; Neil Madden, ``Is elliptic curve crypto broken?''
+(neilmadden.blog, 4 Dec 2026); the SHRINCS specification, \url{https://github.com/SHRINCS/shrincs-bip}.
+
 \section*{P1. The only tool: a one-way hash function}
 \addcontentsline{toc}{section}{P1. The only tool: a one-way hash function}
 
@@ -25,7 +85,8 @@ today) are broken by a large quantum computer via Shor's algorithm. Hash functio
 weakened by Grover's algorithm, which roughly halves the bit security of preimage search. So
 signatures built from hashes alone are the most conservative post-quantum option. Their
 downside is size: they are thousands of bytes, versus 64 bytes for Schnorr. The whole paper is
-about shaving those bytes.
+about shaving those bytes. (There is also a non-quantum reason for urgency in December 2026; see
+section P0 below.)
 
 The central asymmetry you should hold in your head through everything that follows:
 \begin{center}
