@@ -99,20 +99,105 @@ and nothing ``upstream'' of it.}}
 \section*{P2. Lamport: the simplest one-time signature}
 \addcontentsline{toc}{section}{P2. Lamport: the simplest one-time signature}
 
-To sign a single bit: pick two random secret values $s_0$ and $s_1$ (each, say, 128 random bits)
-and publish $H(s_0), H(s_1)$ as the public key. The subscripts are only labels, ``the 0-secret''
-and ``the 1-secret''; the secrets themselves are large random numbers, not bits. To sign a bit
-$b \in \{0,1\}$, reveal $s_b$, the secret whose label equals that bit: signing 0 reveals $s_0$,
-signing 1 reveals $s_1$. A verifier hashes the revealed value and checks it equals the matching
-half of the public key. Nobody else can produce it, because nobody can invert $H$. To sign a
-128-bit message digest, do this 128 times in parallel (256 secrets in all).
+\textbf{What a signature has to do.} You publish a \emph{public key} once. Later, for a message,
+you produce a \emph{signature}. Three things must hold:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+\item anyone holding the public key can check the signature (\emph{verifiable});
+\item only the person holding the matching secret could have produced it (\emph{unforgeable});
+\item the signature is tied to \emph{this} message: it cannot be moved onto a different one.
+\end{enumerate}
 
-\textbf{Why ``one-time''}: after signing message $M$, an attacker holds $s_b$ for each bit of
-$M$. If you sign a second message $M'$ he holds both secrets for every bit where $M$ and $M'$
-differ, and can mix and match to sign any message that agrees with $M$ or $M'$ bit by bit. Every
-signature \emph{leaks} secrets, and the security question is always: \emph{given the leaked
-values, which other messages can the attacker assemble a signature for?} That question, in a
-more elaborate structure, is what Section~5 of the paper is about.
+\textbf{The one trick: announce a secret without revealing it.} Pick a random number $s$, large
+enough that nobody can guess it (128 random bits is $3 \times 10^{38}$ possibilities). Publish
+$y = H(s)$. Because $H$ is one-way, $y$ tells the world nothing about $s$. But it \emph{pins $s$
+down}: if you ever reveal $s$, anyone can compute $H(s)$, see that it matches the $y$ you announced
+earlier, and know two things. The value really is the one you committed to, and only you could
+have known it before you revealed it. Think of $y$ as a fingerprint published in advance: it
+cannot be turned back into the finger, but it identifies the finger when the finger shows up.
+
+Revealing $s$ is a one-shot ``I was here'' proof. Lamport's idea (1979) is to turn that into a
+signature by deciding \emph{which} secrets to reveal according to the message.
+
+\textbf{Signing one bit.} Pick \emph{two} independent random secrets, and give them labels:
+$s_0$, ``the secret for 0'', and $s_1$, ``the secret for 1''. The subscripts are names, nothing
+more; each secret is a big random number. Publish both fingerprints:
+\[
+\text{public key} = \big(H(s_0),\ H(s_1)\big).
+\]
+To sign the bit $b$ (which is 0 or 1), reveal the secret whose label matches it: $s_b$. Signing 0
+reveals $s_0$; signing 1 reveals $s_1$. The verifier hashes what it was given and compares with
+the matching half of the public key.
+
+\begin{example}{one bit, with made-up numbers}
+(Toy values: real ones are 16 bytes long, and the ``hashes'' here are invented for illustration.)
+Key generation picks $s_0 = \texttt{9f3a}$ and $s_1 = \texttt{41c7}$, and publishes
+$H(s_0) = \texttt{e01b}$, $H(s_1) = \texttt{77d2}$.
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt]
+\item \emph{Sign ``1''}: the signature is \texttt{41c7}.
+\item \emph{Verify}: the verifier computes $H(\texttt{41c7})$, gets \texttt{77d2}, and sees it matches
+the 1-half of the public key. Accepted as a signature on 1.
+\item \emph{Forge ``0''?} The forger needs a value whose hash is \texttt{e01b}. He has never seen
+$s_0$, and $H$ cannot be run backwards. He is stuck.
+\item \emph{Move the signature to ``0''?} \texttt{41c7} hashes to \texttt{77d2}, not \texttt{e01b},
+so the verifier rejects it. The signature is welded to its message.
+\end{itemize}
+\end{example}
+
+\textbf{Signing a whole message.} Real messages are long, so first hash the message to a fixed
+128-bit \emph{digest} $d = d_1 d_2 \ldots d_{128}$, and sign that, one bit at a time. You need a pair of
+secrets per bit position: 256 secrets, and a public key of 256 fingerprints. The signature reveals
+one secret from each pair, the one whose label matches that digit of the digest.
+
+\begin{center}
+\begin{tikzpicture}[x=1.55cm,y=0.95cm]
+\node[font=\small\sffamily,anchor=east] at (0.35,1) {label 1};
+\node[font=\small\sffamily,anchor=east] at (0.35,0) {label 0};
+\foreach \p/\bit in {1/1,2/0,3/1,4/1} {
+  \node[font=\footnotesize] at (\p,1.8) {bit \p};
+  \node[font=\small\bfseries] at (\p,-0.9) {$d_{\p} = \bit$};
+  \ifnum\bit=1
+    \node[draw=red!70!black,fill=red!15,very thick,rounded corners,minimum width=1.25cm] at (\p,1) {$s_{\p,1}$};
+    \node[draw=black!40,fill=white,rounded corners,minimum width=1.25cm] at (\p,0) {$s_{\p,0}$};
+  \else
+    \node[draw=black!40,fill=white,rounded corners,minimum width=1.25cm] at (\p,1) {$s_{\p,1}$};
+    \node[draw=red!70!black,fill=red!15,very thick,rounded corners,minimum width=1.25cm] at (\p,0) {$s_{\p,0}$};
+  \fi
+}
+\node[font=\small,align=left,anchor=west] at (4.75,0.5) {digest \texttt{1011}:\\red = revealed\\white = stays secret};
+\end{tikzpicture}
+\end{center}
+
+With 16-byte values: the signature is $128 \times 16 = 2{,}048$ bytes and the public key
+$256 \times 16 = 4{,}096$ bytes. (The public key can be shrunk to a single hash of all 256
+fingerprints; the signer then also sends the 128 unrevealed fingerprints so the verifier can
+rebuild it. Shrinking keys this way is the germ of the Merkle trees in P4.)
+
+\textbf{Why ``one-time''.} Each signature gives away half of the secrets, permanently. Sign a second
+message and more leak. Take 4-bit digests: sign \texttt{1011}, then \texttt{0110}.
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+position & 1 & 2 & 3 & 4 \\
+\midrule
+first message & 1 & 0 & 1 & 1 \\
+second message & 0 & 1 & 1 & 0 \\
+\midrule
+secrets the attacker now holds & both & both & only $s_{3,1}$ & both \\
+\bottomrule
+\end{tabular}
+\end{center}
+He can now sign any digest of the form \texttt{?\,?\,1\,?}: eight of the sixteen, six of them messages
+you never signed. With 128-bit digests, two random messages differ in about 64 positions, so two
+signatures from one key let an attacker sign about $2^{64}$ digests: far too many. Hence: one key,
+one signature.
+
+\textbf{The question that never goes away.} Every hash-based signature, however elaborate, works
+like this: signing \emph{reveals} some secret or intermediate values, chosen by the message.
+Security after several signatures is always the same accounting problem: \emph{given everything
+that has been revealed, which other messages can be assembled?} The rest of this primer fixes
+Lamport's three costs one at a time: too many bytes per bit (hash chains, P3), one key per
+signature (Merkle trees and hypertrees, P4--P5), and catastrophic failure on reuse (few-time
+signatures, P6). Section~5 of the paper is the accounting problem for the ring.
 
 \section*{P3. Hash chains and Winternitz: trading hashes for bytes}
 \addcontentsline{toc}{section}{P3. Hash chains and Winternitz}
