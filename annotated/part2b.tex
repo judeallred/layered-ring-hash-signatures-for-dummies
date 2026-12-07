@@ -47,16 +47,18 @@ constant'' is a symmetry of the ring. That is the ``identical up to relabelling'
 \end{itemize}
 \emph{(The paper does not spell out its reasons; these are the natural ones, inferred by the annotator.)}
 
-\textbf{``$n = 16$ bytes''}: 128-bit hashes, standard for this ``category 1'' security level (the
-multi-target and quantum arguments are part of the broader SPHINCS design, not this paper).
+\textbf{``$n = 16$ bytes''}: 128-bit hash outputs, the size SPHINCS+ uses for its 128-bit security
+level and the size the SHRINCS cost model assumes.
 
 \textbf{``an address naming the bottom key, the layer, the node and the role, and the public
-seed''}: \emph{domain separation}. Every hash call in the whole scheme gets a unique tag. Two
+seed''}: \emph{domain separation}, as in SPHINCS+'s tweakable hashes. Every hash call in the whole
+scheme gets a unique tag, and the public seed makes the functions specific to this key pair. Two
 reasons: (i) a value computed in one place can never be passed off as a value in another place,
-so the forward-computation model's bookkeeping is honest; (ii) it defeats multi-target attacks
-(an attacker who inverts one of the $2^{60}$-odd hashes in the system does not get to use it
-everywhere). ``Role'' distinguishes e.g.\ chain step vs.\ node combination vs.\ secret
-generation.
+so the forward-computation model's bookkeeping is honest; (ii) it blunts multi-target attacks: an
+attacker who finds a preimage for one hash output, among the very many computed across all keys,
+cannot reuse that work elsewhere. ``Role'' distinguishes e.g.\ chain step vs.\ node combination
+vs.\ secret generation. (The reasons are the annotator's summary of standard SPHINCS+ practice;
+the paper only states the rule.)
 \end{ann}
 
 \begin{orig}[(§3.1, ¶2)]
@@ -346,7 +348,7 @@ constant and could be precomputed).
 1\x\ design: $1019 \cdot 8 + 44 \cdot 1019 \cdot 7 + 1018 = 323{,}022$ calls. 8\x\ design:
 $3{,}718{,}486$ calls, the ``3.7 million for the ring'' quoted in Section 6.
 
-\textbf{Verify (9)}: 2 for the encoder (message hashing); $\frac{D+1}{g} E$ for finishing all
+\textbf{Verify (9)}: 2 for the encoder (the paper does not break this down); $\frac{D+1}{g} E$ for finishing all
 revealed chains: the depths sum to $E$ per block, so the total of all $e_i$ is exactly
 (blocks)$\times E$, a \emph{constant}, a nice side benefit of fixed sums; $D(c+1)$ for, at each
 layer, the route node's full $c$-step chain plus one $H_1$; 1 for $v_D = H_0(a_c)$; $k$ for the top
@@ -386,9 +388,11 @@ bytes and work of guards but makes the analysis harder (Section 5).
 
 \textbf{One sum per block of layers.} In BGS-CC each layer reveals $L+1$ values, so the fixed sum
 can live within a layer. The ring reveals one value per layer, so a fixed-sum group must span $g$
-consecutive layers \emph{along the route}. Consequence: the fixed-sum protection only helps if a
-helping signature follows the target's route for a whole block. This is why the count in Section
-5 tracks signatures that share the route.
+consecutive layers \emph{along the route}. Consequence: the clean
+``one signature never yields another codeword'' argument applies only to a single helper that
+shares the target's route for the whole block. Helpers that cover only part of a block, or
+several helpers whose depths combine, are not ruled out by it, which is why the count in
+Section 5 tracks the partial depth sums of every signature on the route.
 
 \textbf{One chain per node vs.\ one per edge.} Alternative: give every edge its own chain (each node
 would have two chains, one per parent). That doubles chain work. With one chain per node, a
@@ -558,7 +562,7 @@ large prime. So with halving a neighbour can never be a neighbour at the very ne
 table says it takes about $\log_2 m$ layers before that is possible again.
 
 \textbf{``only multipliers reaching $L = J = 10$ are $\pm 1/2$''}: an exhaustive check over all
-2,027 multipliers ($-1/2$ is equivalent by reflecting the ring).
+2,027 multipliers, according to \texttt{results/mult.txt}.
 \end{ann}
 
 \begin{orig}[(§4, ¶4 and table)]

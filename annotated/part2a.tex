@@ -137,7 +137,7 @@ tree root; it signs the actual message digest.
 \textbf{``SLH-DSA''} is the NIST-standardized name (FIPS 205) of SPHINCS+.
 
 \textbf{``5,777 bytes, of which \ldots\ FORS \ldots\ is 2,240''}: FORS is 39\% of the signature.
-That is the target being attacked. The remaining 3,537\,B is the hypertree ($h = 45$ in 5 layers) plus the randomizer and counters.
+That is the target being attacked. The remaining 3,537\,B is the hypertree ($h = 45$ in 5 layers) plus the 16-byte randomizer and the 1-byte indicator that starts every SHRINCS signature.
 \end{ann}
 
 \begin{orig}[(§1, ¶2)]
@@ -151,12 +151,15 @@ reveals sits on a short hash chain, and the chain positions carry most of the me
 \begin{ann}{The competitors in one line each}
 These are the annotator's rough characterizations, only enough to locate the ring among them; the cited papers are the authority:
 \begin{itemize}[leftmargin=1.2em]
-\item \textbf{Forced pruning} \cite{AK25}: restrict (by grinding) which messages are signable so
-that the FORS-like structure can drop some values.
-\item \textbf{Bucket thinning} \cite{RZY26}: a related restriction on how the message maps to
-leaves, again to shorten the signature.
-\item \textbf{Hash chains on leaves} \cite{WLCHY26}: put a Winternitz-style chain on each FORS
-leaf, so the depth carries extra message bits.
+\item \textbf{Forced pruning} \cite{AK25}: the signer grinds until the leaves the message selects
+have authentication paths that overlap enough to fit a fixed, smaller budget of revealed nodes;
+the authors report it beating SPHINCS+C outright.
+\item \textbf{Bucket thinning} \cite{RZY26}: an outer bucketing layer over many independent child
+keys, so each child sees only a random, thinned share of the reuse and can be made smaller;
+combined with forced pruning.
+\item \textbf{Hash chains on leaves} \cite{WLCHY26}: replace each leaf secret with a short hash
+chain, so the opening depth carries extra message bits, with a constant-sum rule against
+forward-hashing; pruning budgets are set per block.
 \item \textbf{Guarded sharing (BGS-CC)} \cite{RY26}: chain several layers of small trees together
 so that the root of a tree in one layer is a leaf input to the layer above. Values are shared,
 so the signature reveals fewer of them.
@@ -257,7 +260,7 @@ Rows are signing budgets: ``1\x'' means you may spend as much computation to sig
 does (about 1.7 million SHA-256 compressions); ``8\x'' allows eight times as much. Columns are
 designs, and entries are the \emph{complete} stateless signature size in bytes (hypertree +
 FTS). The draft has no 8\x\ entry because it is a fixed parameter set. At 8\x, the ring beats
-BGS-CC by 112\,B (4\%), and is 44\% smaller than the draft.
+BGS-CC by 112\,B (4\%), and is 56\% smaller than the draft.
 \end{ann}
 
 \begin{orig}[(§1, What is not claimed)]

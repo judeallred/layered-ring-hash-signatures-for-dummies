@@ -137,7 +137,7 @@ secrets. Hence the push for stateless schemes.
 A single tree of height 45 is impossible to build, so it is split into a \textbf{hypertree}: $d$
 layers of smaller Merkle trees, each of height $h/d$. Each leaf of an upper tree is a Winternitz
 one-time key that signs the root of a tree in the layer below. Only the trees on the path to the
-chosen leaf are ever built (from a seed), so signing cost is about $d \cdot 2^{h/d}$ hashes.
+chosen leaf are ever built (from a seed), so signing costs about $d \cdot 2^{h/d}$ WOTS key generations (each a few dozen chains of hashing).
 
 \begin{center}
 \begin{tikzpicture}[scale=0.85]
@@ -233,14 +233,17 @@ can be omitted. You will see ``two zero chains and target sum 225'' in Section 6
 \addcontentsline{toc}{section}{P9. Context: SHRINCS and the competitors}
 
 \begin{itemize}[leftmargin=1.2em]
-\item \textbf{SHRINCS} is a draft Bitcoin Improvement Proposal for a hash-based signature. It has
-a stateful path and a \emph{stateless} fallback path; the paper only concerns the stateless path,
-which uses standard SLH-DSA parts (WOTS hypertree + FORS) tuned for a budget of $2^{40}$
-signatures per key. That budget, $2^{40} \approx 10^{12}$, is enormous for one Bitcoin key; it
-is a safety bound, not an expected usage.
+\item \textbf{SHRINCS} is a draft Bitcoin Improvement Proposal for a hash-based signature. Its
+specification describes two components: a compact \emph{stateful} one, and a \emph{stateless} one
+the signer falls back on when signing state is unavailable (lost, corrupted, or reset after seed
+recovery). The paper only concerns the stateless component: SLH-DSA (FIPS 205) with a
+non-standard parameter set (WOTS hypertree + FORS). Standard SLH-DSA is sized for $2^{64}$
+signatures per key; SHRINCS cuts the budget to $2^{40}$ to get smaller signatures. That budget,
+$2^{40} \approx 10^{12}$, is enormous for one Bitcoin key; it is a safety bound, not an expected
+usage. Every SHRINCS signature also starts with a 1-byte indicator.
 \item \textbf{The 2025--26 FTS race.} A string of papers shrink the FTS below FORS: forced pruning
 \cite{AK25}, bucket thinning \cite{RZY26}, chains on leaves \cite{WLCHY26}, and
-\textbf{BGS-CC} \cite{RY26} (``guarded sharing''), which is the current best and the paper's
+\textbf{BGS-CC} \cite{RY26} (``guarded sharing''), the most recent of these and the paper's
 baseline.
 \item \textbf{Cost model.} Signature size matters most on-chain; verification cost matters because
 every node verifies every signature; signing cost matters less but must stay bounded. Costs are

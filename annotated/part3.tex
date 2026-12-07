@@ -89,7 +89,9 @@ sum instead of using checksum chains.
 \addcontentsline{toc}{section}{R3. Every quoted number, recomputed}
 
 The annotator recomputed these from the paper's formulas (Python, independent of the
-repository's scripts except where noted). Coverage figures (113.6 bits etc.) come from the
+repository's scripts except where marked ``repo'', which is \texttt{results/final\_nums.txt}).
+Byte constants (4-byte WOTS+C counter, 16-byte randomizer, 1-byte SHRINCS indicator) were
+checked in Blockstream's cost model, \texttt{model/model.py}. Coverage figures (113.6 bits etc.) come from the
 repository's count and were not recomputed here.
 
 \begin{center}\small
@@ -103,7 +105,8 @@ Bottom-key size, 1\x\ ($k = 10$) & 884 B & 884 B & \checkmark \\
 Build calls, 1\x\ ring (eq.\ 8) & -- & 323,022 & \\
 Verify calls, 1\x\ ring (eq.\ 9) & -- & 429 & \\
 Grinding: $129 - 113.6$ & 15.4 bits & 15.4 bits & \checkmark \\
-$2^{15.4}$ tries & $\approx$ 43,000 & 43,238 & \checkmark \\
+$2^{15.4}$ tries & $\approx$ 43,000 & 43,238 (repo: 43,141) & \checkmark \\
+$2^{19.43}$ tries, 8\x & $\approx$ 708,000 & 707,843 (repo) & \checkmark \\
 $|\cL|$ for $c = 4, g = 5, E = 8$ & -- & 320 & \\
 First-use bits, 8\x\ ring & 132.9 & 132.90 & \checkmark \\
 Bottom-key size, 8\x\ ($k = 14$) & 948 B & 948 B & \checkmark \\
@@ -113,7 +116,7 @@ FORS size, 10 trees height 13 & 2,240 B & $140 \times 16$ & \checkmark \\
 Mean signatures per key, $h = 45 / 37 / 33$ & $1/32$, 8, 128 & $2^{40-h}$ & \checkmark \\
 Ord.\ of 2 mod 509, 1019, 2029, 16381 & $m - 1$ & 508, 1018, 2028, 16380 & \checkmark \\
 $\pm 1/2 \bmod 2029$ & 1014, 1015 & $2^{-1} = 1015$ & \checkmark \\
-Full signature from parts & 3,429 B & 3,428 B & $+1$ \\
+Full signature from parts (incl.\ 1-byte indicator) & 3,429 B & 3,429 B & \checkmark \\
 \bottomrule
 \end{tabularx}
 \end{center}

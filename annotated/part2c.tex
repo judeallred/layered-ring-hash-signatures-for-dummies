@@ -201,7 +201,9 @@ number of on-route helpers can evolve down the route.
 
 \begin{intuition}{where the security really comes from}
 With $r = 0$ (nobody on the route), the target is covered at a layer only with probability about
-$2/(2m) + \theta^2 \approx 1/m$: the two off-route neighbour events and the $\theta^2$ term. To
+$q/m + \theta^2$: each of the $q$ signatures contributes at most $2/(2m)$ through the two
+off-route neighbour events, plus the $\theta^2$ term. For $q = 8$, $m = 1019$ that is under 1\% per
+layer. To
 survive $D = 44$ layers that way is hopeless. So in practice covering needs helpers on the route:
 signatures that started at $n_0$, or joined at rate $1/(2m)$ per layer. Each on-route helper
 leaves the route with probability $1/2$ per layer (taking the other step, which makes that one
@@ -300,8 +302,8 @@ parameter set.
 
 \begin{ann}{The safety margin}
 Known error sources: up to 0.1 bits (count vs.\ sampling, small instances) and 0.3--0.5 bits
-(truncating at 2 tracked signatures). Every parameter set is required to reach 129 bits by the
-count, so as to claim 128. Whether one bit is enough at full depth is exactly what cannot be
+(truncating at 2 tracked signatures). Every parameter set must reach 129 bits from the count
+plus grinding, so as to claim 128. Whether one bit is enough at full depth is exactly what cannot be
 verified (next paragraph).
 \end{ann}
 
@@ -390,7 +392,7 @@ no checksum; instead the signer grinds until the digits hit a target sum, and op
 some chains are zero (a zero chain need not be sent).
 
 \textbf{Ring grid.} Widths: ``largest suitable prime below $2^k$'' for $k = 9..16$: 509, 1019, 2029,
-\ldots, up to 65,521-ish (``suitable'' = 2 is a primitive root). Since the top tree has
+\ldots, up to 65,371 (``suitable'' = 2 is a primitive root). Since the top tree has
 $\lceil\log_2 m\rceil$ levels anyway, choose $m$ just under a power of two to get the most width
 per top-tree byte. Chain lengths 2--6, block sizes 3--6, block sums $\le 12$.
 
@@ -435,14 +437,17 @@ WOTS signatures & $5 \times 35 \times 16 = 2{,}800$ & $4 \times 30 \times 16 = 1
 WOTS+C counters ($4$ B each) & -- & $16$ \\
 Auth paths ($h$ values) & $45 \times 16 = 720$ & $37 \times 16 = 592$ \\
 Randomizer & 16 & 16 \\
+Indicator byte & 1 & 1 \\
 Bottom key & 2,240 & 884 \\
 \midrule
-Sum & 5,776 & 3,428 \\
+Sum & 5,777 & 3,429 \\
 \bottomrule
 \end{tabular}
 \end{center}
-Both sums are one byte below the paper's totals, consistently, which suggests a one-byte field in
-the cost model that this reconstruction does not know about. The 1,936 bytes the paper later
+Both sums match the paper. The 4-byte WOTS+C counter, the 16-byte randomizer and the 1-byte
+indicator are the constants \texttt{C\_SIZE}, \texttt{R\_SIZE} and \texttt{IND\_SIZE} in the
+cost model's \texttt{model/model.py} \cite{SP-REPO}, and the ring repository's
+\texttt{final\_nums.py} reports the same split (tree part 2,544, bottom key 884). The 1,936 bytes the paper later
 gives for ``four Winternitz signatures'' matches $1{,}920 + 16$ above.
 
 \textbf{Bottom key}: ring 55 values $= k + D + 1 = 10 + 44 + 1$ (884\,B including its 4-byte
@@ -590,7 +595,7 @@ calls; recomputed from formula (8): 3,718,486).
 \textbf{Other numbers, checked}: $|\cL|$ for $c = 4, g = 5, E = 8$ is 320, so first use is
 $\log_2 16381 + 44 + 9\log_2 320 = 14.0 + 44 + 74.9 = 132.9$ bits. \checkmark. Bottom key $4 + 16
 \times 59 = 948$ bytes. \checkmark. $w = 64$ means 6 bits per chain, so 22 chains cover 128 bits (21.3
-rounded up). Signature 2,561 = 1,612 + 948 + 1 (the same unexplained byte as before).
+rounded up). Signature 2,561 = 1,612 + 948 + 1 (the 1-byte SHRINCS indicator).
 
 \textbf{``109.7 bits at 128 signatures; 109.6 averaged''}: contrast with the 1\x\ case, where the
 mean-$q$ figure (117.1) and the average (113.6) differed by 3.5 bits. With mean 128 the Poisson
@@ -599,7 +604,8 @@ tail matters little. With mean 8 (standard deviation $\approx 2.8$, 35\% of the 
 lot. Heavy, uniform reuse is easier to secure than light, lumpy reuse.
 
 \textbf{Grinding}: $128 + 1 - 109.6 = 19.4$ bits, $2^{19.4} \approx 690{,}000$; the paper's
-``about 708,000'' presumably reflects the unrounded threshold ($2^{19.43}$).
+``about 708,000'' is the unrounded figure: \texttt{results/final\_nums.txt} gives 19.43 bits and
+707,843 tries.
 
 \textbf{``three layers do not yet pay'' at 2\x}: at 2\x\ budget the trees for 3 layers are too
 expensive, so 4 layers remain optimal, giving 3,061 bytes.
@@ -673,10 +679,12 @@ turned into an algorithm that breaks property X of the hash with probability abo
 \item \cite{HM02} gives such a proof for \emph{one-time} signatures on general hash graphs.
 \item \textbf{Target-collision resistance (TCR)} is weaker than collision resistance (the attacker
 must find a collision for a target fixed in advance), and so is a safer assumption. It suffices
-when each node uses its own function: exactly what the per-node addresses of Section 3.1 provide.
-\item \textbf{``loses a factor in the number of nodes''}: the ring has $m(D+1) \approx 45{,}000$
-nodes in the 1\x\ design, about $2^{15.5}$ (annotator's arithmetic), so a direct application would
-cost around 15 bits of proven security unless tightened.
+when each node uses its own function, which is what per-node addresses like those of Section 3.1
+are for (the annotator's link, not the paper's).
+\item \textbf{``loses a factor in the number of nodes''}: the ring has $m(D+1) \approx 45{,}900$
+ring nodes in the 1\x\ design (about $2^{15.5}$); counting every chain step as a node too gives
+roughly seven times more (about $2^{18}$). On the annotator's arithmetic, a direct application could
+therefore cost on the order of 15 to 18 bits of proven security unless tightened.
 \item \textbf{``in the style of the SPHINCS+ proofs''}: SPHINCS+ has tight proofs using tweakable
 hash functions; nothing comparable has been written for the ring or BGS-CC.
 \end{itemize}
@@ -717,8 +725,8 @@ schedule used as a few-time signature and no reuse analysis of such a graph.
 
 \begin{ann}{Positioning the novelty claim}
 \textbf{Bleichenbacher--Maurer (1994--96).} The general theory: any DAG of one-way-function
-evaluations can be a one-time signature; the signature is an ``antichain'' of revealed vertices
-(sets where no revealed vertex is computable from another). Their efficiency measure: message
+evaluations can be a one-time signature; the set of allowed signature patterns must be an antichain: no pattern's revealed vertices
+let you compute another pattern's. Their efficiency measure: message
 bits per hash evaluation in key generation. Their best graph (0.476 bits/vertex) beats all trees
 (0.416). So ``layered graphs with two-input nodes'' are 30 years old.
 
@@ -731,7 +739,7 @@ fixed sums.
 analysis, but on a single tree with no node sharing.
 
 \textbf{Butterfly graphs} \cite{ZASWW07}: the ring's wiring (node $j$ to $j$ and $j + X$, with offsets
-halving) is a butterfly network, wrapped onto $\Z_m$. Used before for authenticating video packets
+halving) is a butterfly network, wrapped onto $\Z_m$. Used before for authenticating packets of a stream
 against loss, where nothing is secret and nothing is revealed.
 
 \textbf{The careful claim}: ``known kind of shape, new use''. The search was by web and ePrint, not
