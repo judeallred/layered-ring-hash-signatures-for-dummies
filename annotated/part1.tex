@@ -3,9 +3,31 @@
 \addcontentsline{toc}{part}{Part I --- Primer}
 
 The paper is eight pages long because it assumes you already live inside a small research
-community: people designing post-quantum hash-based signatures for Bitcoin in 2025--26. This
-primer builds that context from the ground up. It is organized as a ladder: each rung uses only
-the ones below it.
+community: people designing post-quantum hash-based signatures for blockchains, Bitcoin especially, in
+2025--26. This primer builds that context from the ground up. It is organized as a ladder: each
+rung uses only the ones below it.
+
+\begin{ann}{A naming guide, before the names start flying}
+The scheme names in this field look alike. Oldest first:
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt]
+\item \textbf{XMSS, LMS}: stateful hash-based signatures (the signer must track used leaves).
+\item \textbf{SPHINCS} (2015): the first practical stateless scheme: a hypertree with a few-time
+signature at the bottom (P5).
+\item \textbf{SPHINCS+} (2017--19): the refined version, with \textbf{FORS} as its few-time
+signature. \textbf{SLH-DSA} (FIPS 205, 2024) is SPHINCS+ as standardized by NIST.
+\item \textbf{SPHINCS+C} (2022): SPHINCS+ plus grinding (WOTS+C, FORS+C) to shrink signatures (P8).
+\item \textbf{SPHINCS-}$\boldsymbol{\alpha}$ (2023): SPHINCS+ with a constant-sum WOTS encoding
+(P3); the paper's \cite{ZCY23}.
+\item \textbf{SHRINCS} (``Shrunken SPHINCS'', 2025--26): Blockstream's Bitcoin proposal; a small
+stateful signature with a stateless SLH-DSA-style fallback. That fallback is the ``SHRINCS draft''
+the paper measures against.
+\end{itemize}
+There is no ``SHRINCS+'' or ``SHRINCS+C''. To keep it straight: \textbf{``SPHINCS'' in a name} means
+a full stateless signature scheme; \textbf{``+C''} means grinding; \textbf{``-}$\boldsymbol{\alpha}$\textbf{''}
+means a constant-sum encoding; \textbf{``SHRINCS''} means Bitcoin's stateful-plus-stateless package
+built from those parts. The paper itself changes only one box of that package: the few-time
+signature at the bottom of the stateless fallback.
+\end{ann}
 
 
 \section*{P0. Why now: the subtext of December 2026}
