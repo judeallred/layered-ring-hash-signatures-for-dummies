@@ -49,19 +49,21 @@ broken''. Others, such as Nadim Kobeissi, pushed back that there is no public ev
 this writing nobody has publicly demonstrated a break.
 \end{itemize}
 
-\textbf{Why this matters for Bitcoin, precisely.} Bitcoin does not use P-256. Its signatures
-(ECDSA, and BIP-340 Schnorr since Taproot) use a different curve, secp256k1. A flaw specific to
+\textbf{Why this matters for blockchains, precisely.} Most blockchains do not sign with P-256;
+each uses its own curve, and each sits differently relative to the news. Take Bitcoin as the
+example, since the paper's yardstick comes from there: its signatures (ECDSA, and BIP-340
+Schnorr since Taproot) use a different curve, secp256k1. A flaw specific to
 P-256 would say nothing about secp256k1. But if the rumored attack is \emph{generic}, working on any
 elliptic curve of about 256 bits, as Menezes' reading suggests, it would apply to secp256k1 too,
-since the curve's size is what matters. Nobody knows which, and that uncertainty is the subtext.
+since the curve's size is what matters. Nobody knows which, and that uncertainty is the subtext. The same reasoning applies to the
+other 256-bit-class curves chains use, such as Ed25519 or the pairing curve BLS12-381.
 
 \textbf{Why hash-based signatures in particular.} Lattice signatures (ML-DSA) are smaller, but
 they rest on newer mathematical assumptions. If the shock of 2026 is that a long-trusted
 number-theoretic assumption fell to a new classical idea, the most conservative fallback is a
 scheme whose only assumption is that the hash function (SHA-256) is one-way. That is SHRINCS,
 and that is why shaving bytes off hash-based signatures, the subject of this paper, suddenly
-matters. Note also: Chia, where the paper's author works, uses BLS signatures on another
-elliptic curve (BLS12-381), so the same question hangs over it.
+matters.
 
 \textbf{Further reading} (as of December 6, 2026): Bitsight, ``No fire yet, but plenty of smoke
 around NIST's P-256 elliptic curve''; Neil Madden, ``Is elliptic curve crypto broken?''
@@ -80,7 +82,7 @@ other $x'$ with $H(x') = y$.
 the same output.
 \end{itemize}
 
-Why this matters for post-quantum crypto: elliptic-curve signatures (what Bitcoin and Chia use
+Why this matters for post-quantum crypto: elliptic-curve signatures (what most blockchains use
 today) are broken by a large quantum computer via Shor's algorithm. Hash functions are only
 weakened by Grover's algorithm, which roughly halves the bit security of preimage search. So
 signatures built from hashes alone are the most conservative post-quantum option. Their
@@ -379,8 +381,15 @@ The same trick applied to WOTS (\textbf{WOTS+C}) replaces the checksum chains: g
 message digits sum to a target value, and optionally until some digits are zero so their chains
 can be omitted. You will see ``two zero chains and target sum 225'' in Section 6.
 
-\section*{P9. The context: SHRINCS, Bitcoin, and the competition}
-\addcontentsline{toc}{section}{P9. Context: SHRINCS and the competitors}
+\section*{P9. The yardstick, and who cares}
+\addcontentsline{toc}{section}{P9. The yardstick, and who cares}
+
+\textbf{The ring is not Bitcoin-specific.} It replaces the bottom component of \emph{any}
+SPHINCS-style stateless signature, on any chain or outside blockchains entirely. The paper
+measures it against Bitcoin's SHRINCS draft because SHRINCS comes with something rare: a public,
+carefully built cost model and a stored parameter search (Blockstream's SPHINCS-Parameters
+repository), so two designs can be compared on identical terms. Read ``the draft'' as ``a
+well-documented reference point'', not as ``the destination''.
 
 \begin{itemize}[leftmargin=1.2em]
 \item \textbf{SHRINCS} is a draft Bitcoin Improvement Proposal for a hash-based signature. Its
@@ -395,6 +404,11 @@ usage. Every SHRINCS signature also starts with a 1-byte indicator.
 \cite{AK25}, bucket thinning \cite{RZY26}, chains on leaves \cite{WLCHY26}, and
 \textbf{BGS-CC} \cite{RY26} (``guarded sharing''), the most recent of these and the paper's
 baseline.
+\item \textbf{Every chain faces the same move.} Bitcoin, Ethereum, Solana and others all have
+post-quantum work under way, and all hit the same wall: post-quantum signatures are tens of
+times larger than elliptic-curve ones, and on a blockchain every byte is paid for in block
+space. Chains that rely on BLS signatures lose something extra, because BLS lets many signatures
+be merged into one short aggregate, and hash-based signatures cannot be merged that way.
 \item \textbf{Cost model.} Signature size matters most on-chain; verification cost matters because
 every node verifies every signature; signing cost matters less but must stay bounded. Costs are
 counted in SHA-256 compression-function calls.
