@@ -245,26 +245,87 @@ $e'_j \le e_j$ for every $j$. But both vectors sum to $E$, so if every $e'_j \le
 $e'_j = e_j$; they are the same vector. \textbf{One signature alone never lets you forge a
 different codeword.} In order-theory terms, the set of fixed-sum vectors is an
 \emph{antichain}: no two are comparable coordinate-wise. This is the ``constant-sum'' idea of
-\cite{ZCY23} that the paper cites. The cost: you must map message digests to fixed-sum vectors,
-and there are fewer such vectors than unrestricted ones, so you need slightly more chains for the
-same number of bits.
+\cite{ZCY23} that the paper cites. The price is that only some depth vectors are allowed, so each group carries fewer message
+bits; how much fewer is worked out below.
 
 \begin{example}{a fixed-sum codebook}
 Chains of length $c = 2$ (depths 0, 1, 2), groups of $g = 3$ chains, fixed sum $E = 3$. The
-allowed vectors are all $(e_1,e_2,e_3)$ with entries in $\{0,1,2\}$ summing to 3:
-\[
-(1,1,1),\ (0,1,2),\ (0,2,1),\ (1,0,2),\ (1,2,0),\ (2,0,1),\ (2,1,0)
-\]
+allowed vectors are all $(e_1,e_2,e_3)$ with entries in $\{0,1,2\}$ summing to 3. Listed in
+dictionary order and numbered:
+\begin{center}\small
+\begin{tabular}{@{}c|ccccccc@{}}
+index & 0 & 1 & 2 & 3 & 4 & 5 & 6 \\
+\hline
+vector & $(0,1,2)$ & $(0,2,1)$ & $(1,0,2)$ & $(1,1,1)$ & $(1,2,0)$ & $(2,0,1)$ & $(2,1,0)$
+\end{tabular}
+\end{center}
 That is 7 codewords, so one group encodes $\log_2 7 \approx 2.8$ bits. Check the antichain
 property on two of them: $(0,1,2)$ and $(1,0,2)$. Neither is $\le$ the other in every
 coordinate. An attacker holding a signature with $(0,1,2)$ can produce $(0,1,1)$, $(0,0,2)$
 etc., but those sum to less than 3 and are rejected.
-
-But \emph{two} signatures, say $(0,1,2)$ and $(2,1,0)$, together give the attacker the
-coordinate-wise maximum $(2,1,2)$, which dominates $(1,1,1)$, $(2,1,0)$, $(0,1,2)$, $(1,0,2)$,
-$(2,0,1)$. So with two signatures he can forge 5 of 7 codewords in this group. This ``union of
-what was revealed'' effect is exactly what makes few-time security hard to analyse.
 \end{example}
+
+\textbf{From message to vector.} With Lamport the message bit \emph{is} the choice. Here the
+message has to pick one vector out of the list, and it does so by being a number. Signer and
+verifier both run the same deterministic steps, so nothing about the choice is transmitted:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+\item Everyone agrees on the ordered list of allowed vectors (dictionary order above).
+\item Hash the message and read the next few bits as a number. Three bits \texttt{101} give 5.
+\item Look up that index: 5 is $(2,0,1)$.
+\item \emph{Sign}: reveal chain 1 at depth 2, chain 2 at depth 0, chain 3 at depth 1.
+\item \emph{Verify}: recompute the hash, get 5, get $(2,0,1)$, hash each revealed value 2, 0 and 1
+times, and check that each lands on its public chain end.
+\end{enumerate}
+
+\textbf{Numbers that fall off the list.} Three bits can also read 7 (\texttt{111}), and there is no
+vector 7. The signer then bumps a counter, rehashes the message with it, and tries again until
+every field is in range; the counter goes in the signature so the verifier can repeat the hash.
+This is the paper's ``the counter is retried until \ldots\ the remaining fields are in range''
+(its Section 3.2), and it is the same counter machinery as grinding (P8).
+
+\textbf{Computing the vector without a table.} Real codebooks are far too big to list: the paper's
+has 1,190 vectors per group, others have millions. Instead the vector is computed from the index
+one coordinate at a time, by counting how many vectors start with each possible first depth.
+For index 5 in the toy codebook:
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt]
+\item First depth 0: the other two must sum to 3: $(1,2)$, $(2,1)$. That is 2 vectors, indices
+0--1. 5 is past them; subtract 2, leaving 3.
+\item First depth 1: the other two must sum to 2: $(0,2)$, $(1,1)$, $(2,0)$. That is 3 vectors,
+indices 0--2. 3 is past them; subtract 3, leaving 0.
+\item First depth 2: the other two must sum to 1. Index 0 picks the first option, second depth 0,
+so the third depth is 1.
+\end{itemize}
+Result $(2,0,1)$, matching the table. The repository's \texttt{ring.py} does exactly this (method
+\texttt{\_codeword}), using a precomputed table of ``how many ways can $r$ chains sum to $s$''.
+
+\textbf{What the fixed sum costs.} Not extra work, and not extra chains: the price is message
+capacity. The fair comparison is with the checksum fix, since a bare chain is insecure.
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}YY@{}}
+\toprule
+& Checksum (classic WOTS) & Fixed sum \\
+\midrule
+Extra values revealed & a few checksum chains (3 on top of 32 in the SHRINCS draft) & none \\
+What is lost & nothing in the message chains & vectors with the wrong sum \\
+Toy example ($c=2$, $g=3$) & all $3^3 = 27$ vectors: 4.75 bits & 7 vectors: 2.8 bits \\
+Paper's ring ($c=6$, $g=5$, $E=12$) & $7^5 = 16{,}807$: 14.0 bits & 1,190: 10.2 bits \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Bigger groups lose relatively less, and choosing $E$ near the middle of the range keeps the
+most vectors.
+
+\textbf{The guarantee is for one signature only.} Two signatures from the same key change the
+picture. Say the attacker has seen $(0,1,2)$ and $(2,1,0)$. On each chain he keeps the deeper of
+the two reveals, so he effectively holds $(2,1,2)$, and that dominates five of the seven
+codewords: $(0,1,2)$, $(1,0,2)$, $(1,1,1)$, $(2,0,1)$, $(2,1,0)$. This ``union of what was
+revealed'' effect is exactly what makes few-time security hard to analyse, and it is the subject
+of Section 5 of the paper.
+
+\textbf{A twist in the ring.} In the ring, the chains that share a fixed sum are not side by side.
+They are the chains of the siblings at $g$ consecutive layers along the signature's route. So
+``the same group'' means ``the same stretch of route'', which is why signatures that share part of
+the target's route are the ones that matter in the paper's analysis.
 
 \section*{P4. Merkle trees: one public key for many one-time keys}
 \addcontentsline{toc}{section}{P4. Merkle trees}
