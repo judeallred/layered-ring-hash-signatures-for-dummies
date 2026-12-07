@@ -344,13 +344,87 @@ secrets. Hence the push for stateless schemes.
 \section*{P5. SPHINCS+/SLH-DSA: going stateless with a hypertree}
 \addcontentsline{toc}{section}{P5. SPHINCS+ and the hypertree}
 
-\textbf{Idea:} make the tree so big ($2^h$ leaves, $h \approx 40$--$64$) that you can pick a leaf
-\emph{pseudo-randomly from the message hash} and collisions are rare. No state needed.
+\textbf{The starting intuition: one giant tree.} Take P4's Merkle tree and make it enormous:
+$2^h$ leaves with $h$ around 40--64, each leaf a one-time key. Now nobody needs to remember which
+leaves are used. The signer picks a leaf \emph{pseudo-randomly from the message hash}, and with so
+many leaves two messages rarely land on the same one. No state.
 
-A single tree of height 45 is impossible to build, so it is split into a \textbf{hypertree}: $d$
-layers of smaller Merkle trees, each of height $h/d$. Each leaf of an upper tree is a Winternitz
-one-time key that signs the root of a tree in the layer below. Only the trees on the path to the
-chosen leaf are ever built (from a seed), so signing costs about $d \cdot 2^{h/d}$ WOTS key generations (each a few dozen chains of hashing).
+\textbf{The problem: you cannot build it.} The public key is the tree's root, and computing a root
+means computing every leaf under it. For $h = 45$ that is $2^{45} \approx 35$ trillion one-time
+keys. Even an authentication path needs, at the top, a sibling that summarizes half of all the
+leaves.
+
+\textbf{The fix: a tree of the same size, built in slices, lazily and deterministically.} Cut the
+giant tree horizontally into $d$ layers, each a band of height $h/d$. Each band is a forest of
+small, ordinary Merkle trees. Then glue the bands together with signatures instead of hashes:
+\begin{itemize}[leftmargin=1.2em,itemsep=1pt]
+\item every leaf of a tree in one layer is a WOTS one-time key;
+\item \emph{each} such leaf owns its \emph{own} tree in the layer below, and its only job is to
+sign that tree's root;
+\item the leaves of the bottom layer sign the public values of few-time keys, which sign
+messages.
+\end{itemize}
+With 2 leaves per tree and 3 layers, that is 1 tree, then 2, then 4, and 8 bottom keys, exactly as
+many as one tree of height 3. In general there are $2^{h/d}$ times as many trees in each layer as
+in the one above, and $2^h$ bottom keys in all: the same capacity as the giant tree.
+
+Two ideas make this practical:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+\item \textbf{Lazy.} A signature only touches one tree per layer: the one on its path. Only those
+$d$ trees are built, each with $2^{h/d}$ keys, so signing costs about $d \cdot 2^{h/d}$ WOTS key
+generations instead of $2^h$. For $h = 45$, $d = 5$: 2,560 instead of 35 trillion.
+\item \textbf{Deterministic.} Nothing is stored except one secret seed. Every secret in the
+structure is computed as $\mathrm{PRF}(\text{seed}, \text{address})$, where the address names the
+layer, the tree within the layer, the leaf, and so on. Whenever a signature passes through a tree,
+the signer regenerates it and gets exactly the same tree as last time.
+\end{enumerate}
+
+\textbf{What carries the ``extra information''?} Not storage: the signature. Where the giant tree
+would hash a child root straight into its parent, the hypertree has a WOTS signature over that
+root. So per layer the signature carries one WOTS signature plus the $h/d$ siblings of an
+ordinary authentication path. In total that is $h$ siblings, the same as the giant tree, plus $d$
+WOTS signatures. Those $d$ WOTS signatures are the byte price of laziness.
+
+\textbf{Why determinism makes the upper layers safe.} The upper WOTS keys are one-time, yet a key
+near the top is ``used'' by a large share of all signatures: in the figure below, every signature
+whose address starts with \texttt{10} passes through W2 of layer 0. It survives because it only
+ever signs one thing, the root of its own subtree, which never changes. Signing an identical
+message again gives an identical signature, so nothing new leaks. Only the bottom keys sign
+\emph{different} messages, which is why only the bottom has to be few-time (P6).
+
+\begin{example}{$h = 6$ in $d = 3$ layers}
+Each tree has height $6/3 = 2$: 4 WOTS leaves. Layer 0 has 1 tree, layer 1 has 4 (one per
+layer-0 leaf), layer 2 has 16 (one per layer-1 leaf), giving $2^6 = 64$ bottom keys. The message hash
+gives the address \texttt{10\,01\,11}; each 2-bit chunk is a leaf number within its tree. Only the
+three trees on the path are built: 12 WOTS key generations instead of 64.
+
+In the figure below, red is the signing path and blue the siblings sent. \emph{Signing} goes bottom up: the few-time key signs the message, W3 signs its public value $P$,
+W1 signs $R_2$, W2 signs $R_1$. \emph{Verifying} goes bottom up too. From the few-time signature
+compute $P$. From W3's signature on $P$ rebuild W3's leaf value, then hash it with the blue
+siblings to get $R_2$. Do the same with W1's signature on $R_2$ to get $R_1$, and with W2's on
+$R_1$ to get $R_0$. Accept only if $R_0$ equals the public key. Nothing is checked in isolation:
+a wrong signature anywhere just produces a wrong root at the top. The signature holds 3 WOTS
+signatures, $6 = h$ siblings, and the few-time signature.
+
+\begin{center}
+\resizebox{0.88\linewidth}{!}{\input{hyperfig}}
+\end{center}
+
+\end{example}
+
+\begin{intuition}{the knob between layers and bytes}
+Fewer layers means taller trees: signing work $d \cdot 2^{h/d}$ grows fast. More layers means
+more WOTS signatures: more bytes. The paper's 1\x\ design uses 4 layers ($h = 37$); its 8\x\ design
+spends eight times the signing work to drop to 3 layers ($h = 33$), saving a whole WOTS signature.
+\end{intuition}
+
+\begin{caveat}{Contrast with BGS-CC, coming up in the paper}
+The hypertree never shares: each leaf has its own subtree. BGS-CC (Section 2), \emph{inside} its
+few-time key, does the opposite on purpose: leaf $x$ of every tree in a layer points to the same
+tree $x$ in the next layer. That sharing saves work and bytes, but it lets an attacker attach a
+known shared root under a leaf no signature opened, hence BGS-CC's guard secrets. The ring shares
+even more (every node has two parents) and handles it in the security count instead.
+\end{caveat}
 
 \begin{center}
 \begin{tikzpicture}[scale=0.85]
