@@ -342,8 +342,8 @@ $v_{D,j}$.
 \item $D\,m\,(c+1)$: for each of the $D$ layer-to-layer steps and each of the $m$ nodes: the $c$-step
 chain of the lower node plus the one $H_1$ for the upper node. (Each node in layers $1..D$ has one
 chain; each node in layers $0..D{-}1$ has one $H_1$.)
-\item $m - 1$: a binary Merkle tree on $m$ leaves has $m - 1$ internal hashes (the padding is
-constant and could be precomputed).
+\item $m - 1$: a binary Merkle tree on $m$ leaves has $m - 1$ internal hashes (the paper counts $m-1$; the hashes that
+involve only padding constants are the same for every key, so presumably they are not counted).
 \end{itemize}
 1\x\ design: $1019 \cdot 8 + 44 \cdot 1019 \cdot 7 + 1018 = 323{,}022$ calls. 8\x\ design:
 $3{,}718{,}486$ calls, the ``3.7 million for the ring'' quoted in Section 6.
@@ -428,9 +428,10 @@ each layer), and tries every $\lambda$ from 2 to $m{-}1$. Two measures:
 \textbf{$L$ --- ``collision-free'' depth.} Two routes starting at the same node, after $\ell$ layers,
 are at $n_0 + \sum_{i \in S} X_i$ and $n_0 + \sum_{i \in S'} X_i$, where $S, S'$ are the sets of
 layers where each jumped. They meet when two different subsets of $\{X_0..X_{\ell-1}\}$ have equal
-sums mod $m$. $L$ is how many layers you can go before that becomes possible. Why we want large
-$L$: routes that diverge and later re-merge give an attacker two independent sources of
-information about the same nodes, and re-merged routes are back to sharing siblings.
+sums mod $m$. $L$ is how many layers you can go before that becomes possible. The paper uses
+this in Section 7: while routes from one node cannot meet again, the count's habit of placing
+off-route signatures uniformly (so that they \emph{can} land back on the route) overstates the
+attacker, which is the conservative direction.
 
 \textbf{$J$ --- ``neighbour-free'' depth.} Call a signature a \emph{neighbour} of the route at layer
 $i$ if it is exactly $\pm X_i$ away from the route node. A neighbour sits on the \emph{other

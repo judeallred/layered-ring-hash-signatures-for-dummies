@@ -210,7 +210,7 @@ the hash of leaves 4--7 (level 2).
 \item The level-2 sibling (leaves 4--7) is on the path of \emph{any} signature that went through
 leaves 4, 5, 6 or 7: half of all signatures in this tree. It is ``cheap'' for an attacker.
 \item The level-0 sibling (leaf 1) is only computable if some signature used leaf 1 itself: one
-eighth as likely.
+signature in eight, against one in two for the level-2 sibling.
 \end{itemize}
 Every revealed value costs the same 16 bytes, but some protect much more than others. A design
 in which every revealed value is equally hard to obtain wastes less. The ring aims at that.
@@ -230,8 +230,8 @@ node of a ring and is exposed only when another signature passes through exactly
 \begin{ann}{The answer to each complaint}
 \textbf{``fan-in two''}: each node is the hash of exactly two inputs. \textbf{``identical up to
 relabelling''}: the wiring between layer $i$ and $i+1$ is ``$j$ connects to $j$ and $j+X_i$''. If
-you renumber layer $i+1$'s nodes by multiplying by $X_i^{-1}$, it becomes ``$j$ connects to $j$
-and $j+1$''. So every layer-to-layer connection is the same pattern, viewed through a different
+you renumber the nodes of both layer $i$ and layer $i+1$ by multiplying their indices by
+$X_i^{-1}$ (possible since $m$ is prime), it becomes ``$j$ connects to $j$ and $j+1$''. So every layer-to-layer connection is the same pattern, viewed through a different
 numbering. \textbf{``width chosen freely''}: $m$ is decoupled from the fan-in (always two).
 
 \textbf{``exposed only when another signature passes through exactly that node''} (roughly; Section

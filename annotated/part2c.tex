@@ -348,8 +348,10 @@ multiple of the draft's cost, and verifies in at most 1,578 compressions.
 \begin{ann}{The yardstick}
 \textbf{SHA-256 compressions}: SHA-256 processes 64-byte blocks; a hash call on short inputs costs
 one or two compression-function calls. Counting compressions rather than ``hash calls'' is more
-faithful to real CPU time, and Blockstream's model does this carefully. (So the ring's own
-formula (9) counts \emph{calls}; the paper's verification ratios come from the compression model.)
+faithful to real CPU time, and Blockstream's model does this carefully. In this model a chain step or a node hash on 16-byte values counts as one compression
+(\texttt{C\_TH1 = 1}, \texttt{C\_TH2 = 1} in \texttt{model/model.py}), so the ring's formula (9)
+plugs in directly: \texttt{final\_nums.py} adds its 429 to the hypertree's verification cost (plus 4 for the message hash) to get the ring
+design's 1,406 compressions, 0.89\x\ the draft.
 
 \textbf{The draft's numbers}, decoded:
 \begin{itemize}[leftmargin=1.2em]
@@ -392,9 +394,9 @@ no checksum; instead the signer grinds until the digits hit a target sum, and op
 some chains are zero (a zero chain need not be sent).
 
 \textbf{Ring grid.} Widths: ``largest suitable prime below $2^k$'' for $k = 9..16$: 509, 1019, 2029,
-\ldots, up to 65,371 (``suitable'' = 2 is a primitive root). Since the top tree has
-$\lceil\log_2 m\rceil$ levels anyway, choose $m$ just under a power of two to get the most width
-per top-tree byte. Chain lengths 2--6, block sizes 3--6, block sums $\le 12$.
+\ldots, up to 65,371 (``suitable'' = 2 is a primitive root). Presumably the widths sit just under powers of two because the top tree's
+height $\lceil\log_2 m\rceil$ (and so its byte cost) only steps up at a power of two (the
+annotator's reading). Chain lengths 2--6, block sizes 3--6, block sums $\le 12$.
 
 \textbf{BGS-CC grid}: not re-searched; taken as stored by Blockstream. Fair in that both use the
 same hypertree options and cost model; not fully fair in that the BGS-CC side may be

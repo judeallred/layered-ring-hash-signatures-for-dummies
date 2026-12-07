@@ -38,9 +38,13 @@ and nothing ``upstream'' of it.}}
 \section*{P2. Lamport: the simplest one-time signature}
 \addcontentsline{toc}{section}{P2. Lamport: the simplest one-time signature}
 
-To sign a single bit: pick two random secrets $s_0, s_1$, publish $H(s_0), H(s_1)$ as the public
-key. To sign bit $b$, reveal $s_b$. A verifier hashes it and compares. To sign a 128-bit message
-digest, do this 128 times in parallel.
+To sign a single bit: pick two random secret values $s_0$ and $s_1$ (each, say, 128 random bits)
+and publish $H(s_0), H(s_1)$ as the public key. The subscripts are only labels, ``the 0-secret''
+and ``the 1-secret''; the secrets themselves are large random numbers, not bits. To sign a bit
+$b \in \{0,1\}$, reveal $s_b$, the secret whose label equals that bit: signing 0 reveals $s_0$,
+signing 1 reveals $s_1$. A verifier hashes the revealed value and checks it equals the matching
+half of the public key. Nobody else can produce it, because nobody can invert $H$. To sign a
+128-bit message digest, do this 128 times in parallel (256 secrets in all).
 
 \textbf{Why ``one-time''}: after signing message $M$, an attacker holds $s_b$ for each bit of
 $M$. If you sign a second message $M'$ he holds both secrets for every bit where $M$ and $M'$
