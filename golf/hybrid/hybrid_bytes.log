@@ -1,0 +1,13 @@
+--- sensitivity: certified bound g bits weaker than the model on the ring part (path kept)
+  D=34 g=0: a*E 0.154 A=159 H1=210 -> S~2733
+  D=34 g=0.5: a*E 0.218 A=173 H1=267 -> S~2735
+  D=34 g=1: a*E 0.309 A=197 H1=428 -> S~2739
+  D=34 g=1.5: a*E 0.436 A=245 H1=2851 -> S~2746
+34 2 no
+34 3 no
+  D=35 g=0: a*E 0.031 A=138 H1=150 -> S~2745
+  D=35 g=0.5: a*E 0.043 A=140 H1=155 -> S~2745
+  D=35 g=1: a*E 0.061 A=143 H1=162 -> S~2746
+  D=35 g=1.5: a*E 0.087 A=147 H1=173 -> S~2746
+  D=35 g=2: a*E 0.123 A=153 H1=191 -> S~2748
+  D=35 g=3: a*E 0.245 A=180 H1=304 -> S~2753
